@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>StreamFlix Mobile — Unlimited Movies & Series</title>
+    <meta
+      name="description"
+      content="Unlimited offer of movies, series & programs. Watch anytime, anywhere. Cancel your subscription at any time at no extra cost."
+    />
+    <meta property="og:title" content="StreamFlix Mobile — Unlimited Movies & Series" />
+    <meta
+      property="og:description"
+      content="Unlimited offer of movies, series & programs. Watch anytime, anywhere."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- Browser & Mobile Status Bar Theme Color -->
+    <meta name="theme-color" content="#060606" />
+    <meta name="msapplication-TileColor" content="#060606" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body data-page="onboarding">
+    <main class="app-canvas">
+      <section class="phone-shell onboarding-shell" aria-label="Welcome onboarding screen">
+        <a
+          href="./profiles.html"
+          class="skip-icon-btn"
+          aria-label="Skip to profile selection"
+          title="Skip to profiles"
+        >
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M21.8 2.2a1 1 0 0 0-1.05-.21L2.6 9.15a1 1 0 0 0-.08 1.83l7.35 3.34 3.34 7.35a1 1 0 0 0 .91.58h.05a1 1 0 0 0 .9-.64l6.94-18.36a1 1 0 0 0-.21-1.05ZM14.08 18.8l-2.36-5.2 5.4-5.4a.75.75 0 0 0-1.06-1.06l-5.4 5.4-5.2-2.36L19.9 4.53 14.08 18.8Z" />
+          </svg>
+        </a>
+
+        <!-- Tilted 3-Column Movie Collage -->
+        <div class="collage-viewport" aria-hidden="true">
+          <div class="collage-grid" id="collageGrid">
+            <div class="collage-col collage-col--left">
+              <div class="poster-tile tile-bird">
+                <img src="./assets/images/tile-bird.png" alt="Animated bird movie poster" />
+              </div>
+              <div class="poster-tile tile-portrait">
+                <img src="./assets/images/tile-portrait.png" alt="Drama portrait poster" />
+              </div>
+            </div>
+
+            <div class="collage-col collage-col--mid">
+              <div class="poster-tile tile-daffy">
+                <img src="./assets/images/tile-daffy.png" alt="Animated comedy duo poster" />
+              </div>
+              <div class="poster-tile tile-spongebob">
+                <img src="./assets/images/tile-spongebob.png" alt="Animated underwater sponge poster" />
+              </div>
+              <div class="poster-tile tile-orange">
+                <img src="./assets/images/tile-orange.png" alt="Animated adventure scene poster" />
+              </div>
+            </div>
+
+            <div class="collage-col collage-col--right">
+              <div class="poster-tile tile-sheep">
+                <img src="./assets/images/tile-sheep.png" alt="Family comedy character poster" />
+              </div>
+              <div class="poster-tile tile-joyce">
+                <img src="./assets/images/tile-joyce.png" alt="Mystery thriller series poster" />
+              </div>
+              <div class="poster-tile tile-squidgame">
+                <img src="./assets/images/tile-squidgame.png" alt="Survival drama series poster" />
+              </div>
+            </div>
+          </div>
+          <div class="collage-scrim"></div>
+        </div>
+
+        <!-- Bottom Copy, Pagination & Primary CTA -->
+        <div class="onboarding-content" id="onboardingGestureArea">
+          <div class="onboarding-copy" id="onboardingCopy">
+            <h1 class="onboarding-title" id="onboardingTitle">
+              Unlimited offer<br />of movies, series<br />&amp; programs
+            </h1>
+            <p class="onboarding-subtitle" id="onboardingSubtitle">
+              Watch anytime, anywhere. Cancel your<br />subscription at any time at no extra cost
+            </p>
+          </div>
+
+          <div class="carousel-dots" role="tablist" aria-label="Onboarding highlights">
+            <button
+              type="button"
+              class="carousel-dot is-active"
+              role="tab"
+              aria-selected="true"
+              aria-label="Slide 1"
+              data-slide="0"
+            ></button>
+            <button
+              type="button"
+              class="carousel-dot"
+              role="tab"
+              aria-selected="false"
+              aria-label="Slide 2"
+              data-slide="1"
+            ></button>
+            <button
+              type="button"
+              class="carousel-dot"
+              role="tab"
+              aria-selected="false"
+              aria-label="Slide 3"
+              data-slide="2"
+            ></button>
+            <button
+              type="button"
+              class="carousel-dot"
+              role="tab"
+              aria-selected="false"
+              aria-label="Slide 4"
+              data-slide="3"
+            ></button>
+          </div>
+
+          <a href="./profiles.html" class="cta-btn" id="startWatchingBtn">Start watching</a>
+        </div>
+      </section>
+    </main>
+
+    <script defer src="./js/storage.js"></script>
+    <script defer src="./js/url-state.js"></script>
+    <script defer src="./app.js"></script>
+  </body>
+</html>

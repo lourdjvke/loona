@@ -1,0 +1,515 @@
+/* Pure Static CSS — MovieBox + Netflix Fullscreen Video Player + Copied Details Layout */
+
+.play-canvas {
+  background-color: #060606;
+}
+
+.play-shell {
+  display: flex;
+  flex-direction: column;
+  background-color: #060606;
+}
+
+/* ==========================================================================
+   PINNED 16:9 MOVIEBOX VIDEO PLAYER AT TOP
+   ========================================================================== */
+.cinema-player {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background-color: #000000;
+  flex-shrink: 0;
+  overflow: hidden;
+  z-index: 20;
+  cursor: pointer;
+}
+
+.cinema-poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+  opacity: 0.68;
+  pointer-events: none;
+}
+
+.cinema-video {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+  background: transparent;
+}
+
+.cinema-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.78) 0%,
+    rgba(0, 0, 0, 0.18) 44%,
+    rgba(0, 0, 0, 0.88) 100%
+  );
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}
+
+.cinema-player.is-controls-hidden .cinema-scrim,
+.cinema-player.is-controls-hidden .cinema-topbar,
+.cinema-player.is-controls-hidden .cinema-center-controls,
+.cinema-player.is-controls-hidden .cinema-bottom {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cinema-topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  padding: 3.2cqw 3.8cqw 0;
+  display: flex;
+  align-items: center;
+  gap: 2.2cqw;
+  transition: opacity 220ms ease;
+}
+
+.cinema-circle-btn {
+  width: 9cqw;
+  height: 9cqw;
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 50%;
+  background: rgba(24, 24, 27, 0.72);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 140ms var(--ease-fast), background-color 140ms var(--ease-fast);
+}
+
+.cinema-circle-btn:active {
+  transform: scale(0.92);
+}
+
+.cinema-circle-btn svg {
+  width: 4.4cqw;
+  height: 4.4cqw;
+}
+
+.cinema-head-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.cinema-ep-line {
+  font-size: 3cqw;
+  font-weight: 500;
+  color: #f4f4f5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+}
+
+.cinema-speed-btn {
+  height: 7.4cqw;
+  min-height: 28px;
+  padding: 0 2.4cqw;
+  border-radius: 1.6cqw;
+  background: rgba(24, 24, 27, 0.78);
+  color: #ffffff;
+  font-size: 2.6cqw;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cinema-center-controls {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8cqw;
+  transition: opacity 220ms ease;
+}
+
+.cinema-skip-btn {
+  position: relative;
+  width: 11cqw;
+  height: 11cqw;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 50%;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 120ms ease;
+}
+
+.cinema-skip-btn:active {
+  transform: scale(0.88);
+}
+
+.cinema-skip-btn svg {
+  width: 8.6cqw;
+  height: 8.6cqw;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.75));
+}
+
+.cinema-skip-btn span {
+  position: absolute;
+  font-size: 2.35cqw;
+  font-weight: 700;
+  margin-top: 0.4cqw;
+  font-variant-numeric: tabular-nums;
+}
+
+.cinema-toggle-btn {
+  width: 14.5cqw;
+  height: 14.5cqw;
+  min-width: 52px;
+  min-height: 52px;
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.94);
+  color: #0b0b0b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  transition: transform 120ms ease;
+}
+
+.cinema-toggle-btn:active {
+  transform: scale(0.92);
+}
+
+.cinema-toggle-btn svg {
+  width: 6cqw;
+  height: 6cqw;
+}
+
+.cinema-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  padding: 0 3.8cqw 2.2cqw;
+  transition: opacity 220ms ease;
+}
+
+.cinema-time-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 2.45cqw;
+  font-weight: 500;
+  color: #e4e4e7;
+  margin-bottom: 1.2cqw;
+  font-variant-numeric: tabular-nums;
+}
+
+.cinema-pct {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.cinema-scrubber-row {
+  display: flex;
+  align-items: center;
+  gap: 2.4cqw;
+}
+
+.cinema-scrubber {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  height: 1.15cqw;
+  min-height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  outline: none;
+  cursor: pointer;
+}
+
+.cinema-scrubber::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 3.6cqw;
+  height: 3.6cqw;
+  min-width: 14px;
+  min-height: 14px;
+  border-radius: 50%;
+  background: #e50914;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 8px rgba(229, 9, 20, 0.7);
+}
+
+.cinema-scrubber::-moz-range-thumb {
+  width: 3.6cqw;
+  height: 3.6cqw;
+  border-radius: 50%;
+  background: #e50914;
+  border: 2px solid #ffffff;
+}
+
+.cinema-fs-btn {
+  width: 8cqw;
+  height: 8cqw;
+  min-width: 32px;
+  min-height: 32px;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cinema-fs-btn svg {
+  width: 4.5cqw;
+  height: 4.5cqw;
+}
+
+/* Netflix Fullscreen Bottom Toolbar (hidden until fullscreen active) */
+.netflix-fs-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-around;
+  margin-top: 14px;
+  padding-top: 10px;
+}
+
+.nf-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  color: #f4f4f5;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 140ms ease, transform 120ms ease;
+}
+
+.nf-tool-btn[hidden] {
+  display: none;
+}
+
+.nf-tool-btn:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.nf-tool-btn:active {
+  transform: scale(0.95);
+}
+
+.nf-tool-btn svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   TRUE NETFLIX FULLSCREEN LANDSCAPE MODE (.is-fullscreen)
+   ========================================================================== */
+body.is-player-fullscreen .phone-stage,
+body.is-player-fullscreen .phone-shell {
+  container-type: normal !important;
+  overflow: visible !important;
+  contain: none !important;
+}
+
+.cinema-player.is-fullscreen {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  aspect-ratio: auto !important;
+  z-index: 9999 !important;
+  background-color: #000000 !important;
+  border-radius: 0 !important;
+}
+
+/* Force horizontal/thumbnail cinema view when device viewport is portrait */
+.cinema-player.is-fullscreen.is-landscape-rotated {
+  inset: auto !important;
+  top: 50% !important;
+  left: 50% !important;
+  width: 100dvh !important;
+  height: 100vw !important;
+  transform: translate(-50%, -50%) rotate(90deg) !important;
+}
+
+.cinema-player.is-fullscreen .cinema-topbar {
+  padding: 20px 28px 0;
+  gap: 16px;
+}
+
+.cinema-player.is-fullscreen .cinema-circle-btn {
+  width: 42px;
+  height: 42px;
+  background: rgba(0, 0, 0, 0.42);
+}
+
+.cinema-player.is-fullscreen .cinema-circle-btn svg {
+  width: 22px;
+  height: 22px;
+}
+
+.cinema-player.is-fullscreen .cinema-ep-line {
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.cinema-player.is-fullscreen .cinema-speed-btn {
+  display: none;
+}
+
+.cinema-player.is-fullscreen .cinema-center-controls {
+  gap: clamp(42px, 10vw, 88px);
+}
+
+.cinema-player.is-fullscreen .cinema-skip-btn {
+  width: 56px;
+  height: 56px;
+}
+
+.cinema-player.is-fullscreen .cinema-skip-btn svg {
+  width: 44px;
+  height: 44px;
+}
+
+.cinema-player.is-fullscreen .cinema-skip-btn span {
+  font-size: 12px;
+}
+
+.cinema-player.is-fullscreen .cinema-toggle-btn {
+  width: 72px;
+  height: 72px;
+  background: transparent;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.cinema-player.is-fullscreen .cinema-toggle-btn svg {
+  width: 46px;
+  height: 46px;
+  filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.75));
+}
+
+.cinema-player.is-fullscreen .cinema-bottom {
+  padding: 0 28px 22px;
+}
+
+.cinema-player.is-fullscreen .cinema-time-row {
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+
+.cinema-player.is-fullscreen .cinema-scrubber {
+  height: 5px;
+}
+
+.cinema-player.is-fullscreen .cinema-scrubber::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+}
+
+.cinema-player.is-fullscreen .cinema-fs-btn {
+  display: none;
+}
+
+.cinema-player.is-fullscreen .netflix-fs-bar {
+  display: flex;
+}
+
+/* ==========================================================================
+   COPIED DETAILS VIEW LAYOUT SCROLLING CLEANLY UNDER THE PLAYER
+   ========================================================================== */
+.play-details-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  padding: 4.2cqw 4.8cqw 14cqw;
+}
+
+.play-details-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.play-title-header {
+  margin-bottom: 4.2cqw;
+}
+
+.play-main-title {
+  margin-top: 1cqw;
+  font-size: 7.4cqw;
+  font-weight: 400;
+  line-height: 1.08;
+  letter-spacing: 0.03em;
+  color: #ffffff;
+}
+
+.play-genres {
+  margin-top: 1.2cqw;
+  cursor: default;
+}
+
+.play-actions-row {
+  margin-top: 3.8cqw;
+  display: flex;
+  align-items: center;
+  gap: 2.2cqw;
+}
+
+.play-dl-cta {
+  margin-top: 0;
+  flex: 1;
+}
+
+.play-icon-square {
+  width: 11.2cqw;
+  height: 11.2cqw;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 2.6cqw;
+  background-color: #1f1f22;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 150ms var(--ease-fast), transform 140ms var(--ease-fast);
+}
+
+.play-icon-square:active {
+  transform: scale(0.94);
+}
+
+.play-icon-square svg {
+  width: 4.4cqw;
+  height: 4.4cqw;
+}
+
+.play-icon-square.is-saved {
+  background-color: rgba(226, 0, 1, 0.28);
+  color: #ffffff;
+}
+
+.play-lower-body {
+  padding-bottom: 6cqw;
+}

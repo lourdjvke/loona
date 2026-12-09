@@ -1,0 +1,2197 @@
+/**
+ * Pure Vanilla JavaScript — Browse Home (Dynamic Hero + 7 Carousels),
+ * Clean Flat Detail View, Netflix Search Grid Page & OPFS Downloads Manager.
+ */
+(function () {
+  'use strict';
+
+  var SF = window.StreamFlix;
+  var Normalizer = SF.Normalizer;
+  var Storage = SF.Storage;
+  var UrlState = SF.UrlState;
+  var Api = SF.Api;
+  var OPFS = SF.OPFS;
+
+  var decodeEntities = Normalizer.decodeEntities;
+  var escapeHtml = Normalizer.escapeHtml;
+  var clampPercent = Normalizer.clampPercent;
+  var formatBytes = Normalizer.formatBytes;
+
+  /* ========================================================================
+     1. FEATURED SEED & SPOTLIGHT QUERIES
+     ======================================================================== */
+  var FEATURED_CATALOG = {
+    witcher: {
+      id: 'witcher',
+      cleanTitle: 'The Witcher',
+      displayTitle: 'THE WITCHER',
+      kicker: 'SERIES',
+      mediaType: 'series',
+      genres: ['Action', 'Supernatural', 'Mysterious'],
+      bg: './assets/images/witcher-bg.png',
+      poster: './assets/images/witcher-bg.png',
+      popout: true,
+      themeColor: '#b7c1c2',
+      synopsis:
+        'Geralt of Rivia, a solitary monster hunter, struggles to find his place in a world where people often prove more wicked than beasts.',
+      match: '98% Match',
+      year: 2021,
+      seasonsLabel: '2 Seasons',
+      rating: '16+',
+      url: '/api/URL/the-witcher-s04-complete-tv-series?source=1',
+      seasons: {
+        1: [
+          {chapter: 'S1 • E1', title: "The End's Beginning", thumb: './assets/images/ep-witcher-1.png'},
+          {chapter: 'S1 • E2', title: 'Four Marks', thumb: './assets/images/cw-witcher.png'},
+        ],
+        2: [
+          {chapter: 'S2 • E1', title: 'A Grain of Truth', thumb: './assets/images/cw-witcher.png'},
+          {chapter: 'S2 • E2', title: 'Kaer Morhen', thumb: './assets/images/ep-witcher-1.png'},
+        ],
+      },
+    },
+    stocks: {
+      id: 'stocks',
+      cleanTitle: 'Stocks',
+      displayTitle: 'STOCKS',
+      kicker: 'SERIES',
+      mediaType: 'series',
+      genres: ['Finance', 'Documentary', 'Drama'],
+      bg: './assets/images/cw-stocks.png',
+      poster: './assets/images/cw-stocks.png',
+      popout: false,
+      themeColor: '#060606',
+      synopsis:
+        'Inside the high-stakes trading floors and algorithmic desks where fortunes shift in milliseconds and market legends are forged.',
+      match: '94% Match',
+      year: 2023,
+      seasonsLabel: '1 Season',
+      rating: '13+',
+      seasons: {
+        1: [{chapter: 'S1 • E3', title: 'Opening Bell', thumb: './assets/images/cw-stocks.png'}],
+      },
+    },
+    interior: {
+      id: 'interior',
+      cleanTitle: 'Interior design',
+      displayTitle: 'INTERIOR DESIGN',
+      kicker: 'SERIES',
+      mediaType: 'series',
+      genres: ['Lifestyle', 'Architecture', 'Inspiring'],
+      bg: './assets/images/cw-interior.png',
+      poster: './assets/images/cw-interior.png',
+      popout: false,
+      themeColor: '#060606',
+      synopsis:
+        'Visionary architects and minimalist designers transform overlooked urban spaces into warm, light-filled sanctuaries.',
+      match: '96% Match',
+      year: 2024,
+      seasonsLabel: '1 Season',
+      rating: 'ALL',
+      seasons: {
+        1: [{chapter: 'S1 • E2', title: 'Nordic Light', thumb: './assets/images/cw-interior.png'}],
+      },
+    },
+  };
+
+  var HERO_SPOTLIGHT_QUERIES = [
+    'Venom',
+    'M3GAN',
+    'Sweetpea',
+    'Ready or Not',
+    'Fellow Travelers',
+    'Red White and Royal Blue',
+    'Elite',
+    'Heartbreak High',
+  ];
+
+  /* ========================================================================
+     2. DOM REFERENCES & PROFILE STATE
+     ======================================================================== */
+  var phoneStage = document.getElementById('phoneStage');
+  var homeScroll = document.getElementById('homeScroll');
+  var homeTopbar = document.getElementById('homeTopbar');
+  var homeAvatarImg = document.getElementById('homeAvatarImg');
+  var heroBackdrop = document.getElementById('heroBackdrop');
+  var heroBackdropImg = document.getElementById('heroBackdropImg');
+  var heroInfoBlock = document.querySelector('.hero-info-block');
+  var heroKickerTrigger = document.getElementById('heroKickerTrigger');
+  var heroKickerLabel = document.getElementById('heroKickerLabel');
+  var heroTitle = document.getElementById('heroTitle');
+  var heroGenres = document.getElementById('heroGenres');
+  var heroPlayBtn = document.getElementById('heroPlayBtn');
+  var heroSaveBtn = document.getElementById('heroSaveBtn');
+  var heroSaveLabel = document.getElementById('heroSaveLabel');
+  var heroDotsWrap = document.getElementById('heroDots');
+
+  var geraltPopout = document.getElementById('geraltPopout');
+  var detailStage = document.getElementById('detailStage');
+  var detailScroll = document.getElementById('detailScroll');
+  var detailTopbar = document.getElementById('detailTopbar');
+  var detailHeroImg = document.getElementById('detailHeroImg');
+  var detailKickerLabel = document.getElementById('detailKickerLabel');
+  var detailTitle = document.getElementById('detailTitle');
+  var detailGenres = document.getElementById('detailGenres');
+  var detailPlayBtn = document.getElementById('detailPlayBtn');
+  var detailPlayLabel = document.getElementById('detailPlayLabel');
+  var detailDownloadBtn = document.getElementById('detailDownloadBtn');
+  var detailDownloadLabel = document.getElementById('detailDownloadLabel');
+  var detailDownloadSize = document.getElementById('detailDownloadSize');
+  var detailProgressWrap = document.getElementById('detailProgressWrap');
+  var detailProgressFill = document.getElementById('detailProgressFill');
+  var detailProgressText = document.getElementById('detailProgressText');
+  var detailBackBtn = document.getElementById('detailBackBtn');
+  var detailBookmarkBtn = document.getElementById('detailBookmarkBtn');
+  var detailShareBtn = document.getElementById('detailShareBtn');
+
+  var detailSynopsis = document.getElementById('detailSynopsis');
+  var detailMatch = document.getElementById('detailMatch');
+  var detailYear = document.getElementById('detailYear');
+  var detailSeasons = document.getElementById('detailSeasons');
+  var detailRating = document.getElementById('detailRating');
+  var seasonDropdownWrap = document.getElementById('seasonDropdownWrap');
+  var seasonToggleBtn = document.getElementById('seasonToggleBtn');
+  var seasonLabel = document.getElementById('seasonLabel');
+  var seasonMenu = document.getElementById('seasonMenu');
+  var batchDownloadBtn = document.getElementById('batchDownloadBtn');
+  var batchDownloadLabel = document.getElementById('batchDownloadLabel');
+  var batchDownloadSize = document.getElementById('batchDownloadSize');
+  var episodesList = document.getElementById('episodesList');
+
+  var activeCategoryLabel = document.getElementById('activeCategoryLabel');
+  var homeYearFilter = document.getElementById('homeYearFilter');
+  var homeTypeFilter = document.getElementById('homeTypeFilter');
+  var filteredRailCount = document.getElementById('filteredRailCount');
+
+  var railContinue = document.getElementById('railContinue');
+  var railFiltered = document.getElementById('railFiltered');
+  var railTop10 = document.getElementById('railTop10');
+  var railHorror = document.getElementById('railHorror');
+  var railNewReleases = document.getElementById('railNewReleases');
+  var railAnimation = document.getElementById('railAnimation');
+  var railAction = document.getElementById('railAction');
+
+  var tabBtns = Array.from(document.querySelectorAll('.home-tab-btn'));
+  var catCards = Array.from(document.querySelectorAll('.cat-card'));
+  var navItems = Array.from(document.querySelectorAll('.nav-item'));
+
+  // Search Page Elements
+  var searchPage = document.getElementById('searchPage');
+  var searchInput = document.getElementById('searchInput');
+  var searchClearBtn = document.getElementById('searchClearBtn');
+  var searchCategoryChips = Array.from(document.querySelectorAll('.search-chip'));
+  var searchGridHeading = document.getElementById('searchGridHeading');
+  var searchGridCount = document.getElementById('searchGridCount');
+  var searchGrid = document.getElementById('searchGrid');
+
+  // Downloads Page Elements
+  var downloadsPage = document.getElementById('downloadsPage');
+  var downloadsStorageLabel = document.getElementById('downloadsStorageLabel');
+  var downloadsList = document.getElementById('downloadsList');
+  var savedListBlock = document.getElementById('savedListBlock');
+  var savedGrid = document.getElementById('savedGrid');
+  var toastPill = document.getElementById('toastPill');
+
+  var activeProfileId = Storage.getActiveProfileId();
+  var profileKey = activeProfileId || 'default';
+  if (activeProfileId && homeAvatarImg) {
+    var avatarSrc = Storage.getProfileAvatar(activeProfileId);
+    if (avatarSrc) homeAvatarImg.src = avatarSrc;
+  }
+
+  var watchMap = Storage.loadWatchMap(profileKey);
+  var savedSet = Storage.loadSavedSet(profileKey);
+
+  var homeHeroItem = FEATURED_CATALOG.witcher;
+  var activeDetailItem = FEATURED_CATALOG.witcher;
+  var activeHeroSlide = 0;
+  var activeTab = 'tv';
+  var currentSeason = 1;
+  var currentEpisodeIndex = 0;
+  var isDetailOpen = false;
+  var activePageMode = null; // null ('home') | 'search' | 'downloads'
+  var selectedApiCategory = 'latest';
+  var activeSearchFilterChip = 'all';
+  var heroCarouselItems = [FEATURED_CATALOG.witcher];
+  var heroAutoTimer = null;
+  var heroFadeTimer = null;
+  var toastTimer = null;
+  var isRestoringFromUrl = false;
+
+  function showToast(msg) {
+    if (!toastPill) return;
+    toastPill.textContent = msg;
+    toastPill.classList.add('is-visible');
+    if (toastTimer) window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(function () {
+      toastPill.classList.remove('is-visible');
+    }, 2200);
+  }
+
+  function lookupTitle(id) {
+    if (!id) return null;
+    return FEATURED_CATALOG[id] || Api.itemRegistry.get(id) || Storage.lookupCachedTitle(id);
+  }
+
+  function syncUrlState(usePush) {
+    if (isRestoringFromUrl) return;
+    var savedRec = activeDetailItem ? watchMap[activeDetailItem.id] : null;
+    var activePct = savedRec ? clampPercent(savedRec.percent) : 0;
+
+    var qs = UrlState.buildBrowseQueryString({
+      profileId: activeProfileId,
+      tab: activeTab,
+      category: selectedApiCategory,
+      year: homeYearFilter ? homeYearFilter.value : 'all',
+      type: homeTypeFilter ? homeTypeFilter.value : 'all',
+      slide: activeHeroSlide,
+      sheet: activePageMode,
+      query: searchInput ? searchInput.value.trim() : '',
+      searchType: activeSearchFilterChip !== 'all' ? activeSearchFilterChip : 'all',
+      detailOpen: isDetailOpen,
+      item: activeDetailItem,
+      isStaticFeatured: Boolean(activeDetailItem && FEATURED_CATALOG[activeDetailItem.id]),
+      season: currentSeason,
+      ep: currentEpisodeIndex,
+      pct: activePct,
+    });
+    UrlState.applyQueryString(qs, usePush);
+  }
+
+  /* ========================================================================
+     3. LAUNCH DEDICATED WATCH PAGE (play.html) WITH RECOVERABLE PARAMS
+     ======================================================================== */
+  function openPlayPage(item, opts) {
+    if (!item) return;
+    var o = opts || {};
+    watchMap = Storage.loadWatchMap(profileKey);
+    var savedRec = watchMap[item.id];
+    var epSeason = o.season || (savedRec && savedRec.season) || currentSeason || 1;
+    var epIdx =
+      o.episodeIndex !== undefined
+        ? o.episodeIndex
+        : savedRec && savedRec.episodeIndex !== undefined
+          ? savedRec.episodeIndex
+          : currentEpisodeIndex || 0;
+
+    var epMap = (savedRec && savedRec.episodes) || {};
+    var epKey = 's' + epSeason + '-e' + epIdx;
+    var startPct =
+      o.startPercent !== undefined
+        ? o.startPercent
+        : epMap[epKey] !== undefined
+          ? epMap[epKey]
+          : savedRec
+            ? savedRec.percent
+            : 0;
+    if (startPct >= 99) startPct = 0;
+
+    Storage.cacheTitleSnapshot(item);
+    var targetUrl = UrlState.buildPlayPageUrl({
+      profileId: activeProfileId,
+      item: item,
+      season: epSeason,
+      ep: epIdx,
+      pct: Math.round(clampPercent(startPct) * 10) / 10,
+      streamUrl: o.streamUrl || '',
+    });
+    window.location.href = targetUrl;
+  }
+
+  /* ========================================================================
+     4. CONTINUE WATCHING RAIL
+     ======================================================================== */
+  function renderContinueWatching() {
+    if (!railContinue) return;
+    watchMap = Storage.loadWatchMap(profileKey);
+    var entries = Object.values(watchMap)
+      .filter(function (entry) {
+        return entry && entry.percent > 0;
+      })
+      .sort(function (a, b) {
+        return (b.updatedAt || 0) - (a.updatedAt || 0);
+      });
+
+    railContinue.innerHTML = '';
+    if (entries.length === 0) {
+      railContinue.innerHTML =
+        '<div class="sheet-empty" style="padding:3cqw 0;">Start watching a title to resume anytime</div>';
+      return;
+    }
+
+    entries.slice(0, 12).forEach(function (entry) {
+      var pct = clampPercent(entry.percent);
+      var pctRounded = Math.round(pct);
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cw-card';
+      btn.setAttribute('data-title-id', entry.id);
+      var safeTitle = escapeHtml(entry.cleanTitle);
+      var safeImg = escapeHtml(entry.thumb || entry.poster || './assets/images/cw-witcher.png');
+      var sub = entry.episodeLabel || pctRounded + '% watched';
+      btn.innerHTML =
+        '<div class="cw-thumb">' +
+        '<img src="' +
+        safeImg +
+        '" alt="' +
+        safeTitle +
+        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./assets/images/cw-witcher.png\';" />' +
+        '</div>' +
+        '<div class="cw-progress-track">' +
+        '<div class="cw-progress-fill" style="width: ' +
+        pct +
+        '%;"></div>' +
+        '</div>' +
+        '<div class="cw-title">' +
+        safeTitle +
+        '</div>' +
+        '<div class="cw-episode">' +
+        escapeHtml(sub) +
+        ' • ' +
+        pctRounded +
+        '%</div>';
+      btn.addEventListener('click', function () {
+        var target = lookupTitle(entry.id) || entry;
+        openDetail(target, {
+          season: entry.season || 1,
+          episodeIndex: entry.episodeIndex || 0,
+        });
+      });
+      railContinue.appendChild(btn);
+    });
+    railContinue.scrollLeft = 0;
+  }
+
+  /* ========================================================================
+     5. HORIZONTAL DRAG-TO-SCROLL ON ALL CAROUSELS
+     ======================================================================== */
+  function enableDragScroll(rail) {
+    if (!rail) return;
+    var isDown = false;
+    var startX = 0;
+    var scrollLeft = 0;
+    var dragged = false;
+
+    rail.addEventListener('mousedown', function (e) {
+      if (e.button !== 0) return;
+      isDown = true;
+      dragged = false;
+      startX = e.pageX;
+      scrollLeft = rail.scrollLeft;
+      rail.classList.add('is-dragging');
+    });
+
+    window.addEventListener('mousemove', function (e) {
+      if (!isDown) return;
+      var dx = e.pageX - startX;
+      if (Math.abs(dx) > 5) dragged = true;
+      rail.scrollLeft = scrollLeft - dx;
+    });
+
+    window.addEventListener('mouseup', function () {
+      if (!isDown) return;
+      isDown = false;
+      rail.classList.remove('is-dragging');
+    });
+
+    rail.addEventListener(
+      'click',
+      function (e) {
+        if (dragged) {
+          e.preventDefault();
+          e.stopPropagation();
+          dragged = false;
+        }
+      },
+      true
+    );
+  }
+
+  document.querySelectorAll('.rail-scroller').forEach(enableDragScroll);
+
+  /* ========================================================================
+     6. RENDERING HELPERS FOR THE 7 CAROUSELS
+     ======================================================================== */
+  function renderPosterRail(container, items, subtitleMode) {
+    if (!container) return;
+    container.innerHTML = '';
+    if (items.length === 0) {
+      container.innerHTML =
+        '<div class="sheet-empty" style="padding:3cqw 0;">No titles match this filter</div>';
+      return;
+    }
+    items.slice(0, 14).forEach(function (item) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'poster-card';
+      var subText =
+        subtitleMode === 'year'
+          ? item.year + ' • ' + (item.mediaType === 'series' ? 'Series' : 'Movie')
+          : item.seasonInfo || String(item.year);
+      var safeTitle = escapeHtml(item.cleanTitle);
+      var safePoster = escapeHtml(item.poster);
+      btn.innerHTML =
+        '<div class="poster-frame">' +
+        '<img src="' +
+        safePoster +
+        '" alt="' +
+        safeTitle +
+        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./assets/images/cw-witcher.png\';" />' +
+        '</div>' +
+        '<div class="poster-title">' +
+        safeTitle +
+        '</div>' +
+        '<div class="poster-meta">' +
+        escapeHtml(subText) +
+        '</div>';
+      btn.addEventListener('click', function () {
+        openDetail(item);
+      });
+      container.appendChild(btn);
+    });
+    container.scrollLeft = 0;
+  }
+
+  function renderTop10Rail(container, items) {
+    if (!container) return;
+    container.innerHTML = '';
+    items.slice(0, 10).forEach(function (item, idx) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'rank-card';
+      btn.setAttribute('aria-label', 'Number ' + (idx + 1) + ': ' + item.cleanTitle);
+      var safeTitle = escapeHtml(item.cleanTitle);
+      var safePoster = escapeHtml(item.poster);
+      btn.innerHTML =
+        '<span class="rank-num">' +
+        (idx + 1) +
+        '</span>' +
+        '<div class="rank-poster">' +
+        '<img src="' +
+        safePoster +
+        '" alt="' +
+        safeTitle +
+        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./assets/images/cw-witcher.png\';" />' +
+        '</div>';
+      btn.addEventListener('click', function () {
+        openDetail(item);
+      });
+      container.appendChild(btn);
+    });
+    container.scrollLeft = 0;
+  }
+
+  function renderWideRail(container, items) {
+    if (!container) return;
+    container.innerHTML = '';
+    items.slice(0, 10).forEach(function (item) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'wide-card';
+      var kicker = item.mediaType === 'series' ? item.seasonInfo || 'NEW SERIES' : item.year + ' FILM';
+      var safeTitle = escapeHtml(item.cleanTitle);
+      var safePoster = escapeHtml(item.poster);
+      btn.innerHTML =
+        '<div class="wide-thumb">' +
+        '<img src="' +
+        safePoster +
+        '" alt="' +
+        safeTitle +
+        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./assets/images/cw-witcher.png\';" />' +
+        '<div class="wide-thumb-scrim">' +
+        '<span class="wide-kicker">' +
+        escapeHtml(kicker) +
+        '</span>' +
+        '<span class="wide-name">' +
+        safeTitle +
+        '</span>' +
+        '<span class="wide-sub">' +
+        item.year +
+        ' • ' +
+        (item.mediaType === 'series' ? 'TV Series' : 'Movie') +
+        '</span>' +
+        '</div>' +
+        '</div>';
+      btn.addEventListener('click', function () {
+        openDetail(item);
+      });
+      container.appendChild(btn);
+    });
+    container.scrollLeft = 0;
+  }
+
+  function renderFamilyRail(container, items) {
+    if (!container) return;
+    container.innerHTML = '';
+    items.slice(0, 12).forEach(function (item) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'family-card';
+      var safeTitle = escapeHtml(item.cleanTitle);
+      var safePoster = escapeHtml(item.poster);
+      btn.innerHTML =
+        '<div class="family-thumb">' +
+        '<img src="' +
+        safePoster +
+        '" alt="' +
+        safeTitle +
+        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./assets/images/cw-witcher.png\';" />' +
+        '</div>' +
+        '<div class="family-name">' +
+        safeTitle +
+        '</div>' +
+        '<div class="family-tag">' +
+        item.year +
+        ' • ' +
+        (item.mediaType === 'series' ? 'Series' : 'Film') +
+        '</div>';
+      btn.addEventListener('click', function () {
+        openDetail(item);
+      });
+      container.appendChild(btn);
+    });
+    container.scrollLeft = 0;
+  }
+
+  async function updateFilteredCategoryRail() {
+    if (!railFiltered) return;
+    var yearVal = homeYearFilter ? homeYearFilter.value : 'all';
+    var typeVal = homeTypeFilter ? homeTypeFilter.value : 'all';
+    try {
+      var items = await Api.fetchFeed(selectedApiCategory);
+      var filtered = Normalizer.applyFilters(items, yearVal, typeVal);
+      if (filteredRailCount) {
+        filteredRailCount.textContent = filtered.length + ' titles';
+      }
+      renderPosterRail(railFiltered, filtered, 'year');
+    } catch (_) {
+      if (filteredRailCount) filteredRailCount.textContent = 'Offline';
+    }
+  }
+
+  /* ========================================================================
+     7. DYNAMIC SLIDING HERO CAROUSEL WITH SMOOTH TEXT MORPH
+     ======================================================================== */
+  function renderHeroDots() {
+    if (!heroDotsWrap) return;
+    heroDotsWrap.innerHTML = '';
+    heroCarouselItems.forEach(function (slideItem, idx) {
+      var dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'hero-dot' + (idx === activeHeroSlide ? ' is-active' : '');
+      dot.setAttribute('data-slide', String(idx));
+      dot.setAttribute('aria-label', slideItem.cleanTitle || 'Slide ' + (idx + 1));
+      dot.addEventListener('click', function () {
+        applyHomeHero(slideItem, idx, true);
+        startHeroAutoSlide();
+        syncUrlState(false);
+      });
+      heroDotsWrap.appendChild(dot);
+    });
+  }
+
+  function commitHeroDom(item) {
+    if (heroBackdropImg) {
+      heroBackdropImg.src = item.bg || item.poster;
+      heroBackdropImg.alt = item.cleanTitle + ' featured artwork';
+    }
+    if (heroKickerLabel) {
+      heroKickerLabel.textContent = item.kicker || (item.mediaType === 'series' ? 'SERIES' : 'FILM');
+    }
+    if (heroTitle) {
+      heroTitle.textContent = (item.displayTitle || item.cleanTitle).toUpperCase();
+    }
+    if (heroGenres) {
+      var genres = item.genres || [
+        item.mediaType === 'series' ? 'TV Series' : 'Feature Film',
+        String(item.year || 2026),
+        item.seasonInfo || 'HD',
+      ];
+      heroGenres.innerHTML = genres
+        .map(function (g) {
+          return '<span>' + escapeHtml(g) + '</span>';
+        })
+        .join('<span class="genre-dot" aria-hidden="true"></span>');
+    }
+    updateSaveUI();
+  }
+
+  function applyHomeHero(item, slideIndex, animateTransition) {
+    if (!item) return;
+    homeHeroItem = item;
+    if (typeof slideIndex === 'number') activeHeroSlide = slideIndex;
+
+    if (heroDotsWrap) {
+      Array.from(heroDotsWrap.querySelectorAll('.hero-dot')).forEach(function (d, idx) {
+        d.classList.toggle('is-active', idx === activeHeroSlide);
+      });
+    }
+
+    if (!animateTransition) {
+      commitHeroDom(item);
+      return;
+    }
+
+    if (heroFadeTimer) window.clearTimeout(heroFadeTimer);
+    if (heroBackdropImg) heroBackdropImg.classList.add('is-fading');
+    if (heroInfoBlock) heroInfoBlock.classList.add('is-fading');
+
+    heroFadeTimer = window.setTimeout(function () {
+      commitHeroDom(item);
+      if (heroBackdropImg) heroBackdropImg.classList.remove('is-fading');
+      if (heroInfoBlock) heroInfoBlock.classList.remove('is-fading');
+    }, 180);
+  }
+
+  function stepHeroSlide(delta) {
+    if (heroCarouselItems.length <= 1) return;
+    var nextIdx = (activeHeroSlide + delta + heroCarouselItems.length) % heroCarouselItems.length;
+    applyHomeHero(heroCarouselItems[nextIdx], nextIdx, true);
+  }
+
+  function startHeroAutoSlide() {
+    if (heroAutoTimer) window.clearInterval(heroAutoTimer);
+    heroAutoTimer = window.setInterval(function () {
+      if (isDetailOpen || activePageMode || heroCarouselItems.length <= 1) return;
+      stepHeroSlide(1);
+    }, 5200);
+  }
+
+  // Swipe gesture support on Hero Backdrop
+  if (heroBackdrop) {
+    var swipeStartX = 0;
+    var swiping = false;
+    heroBackdrop.addEventListener(
+      'touchstart',
+      function (e) {
+        if (e.touches && e.touches[0]) {
+          swipeStartX = e.touches[0].clientX;
+          swiping = true;
+        }
+      },
+      {passive: true}
+    );
+    heroBackdrop.addEventListener('touchend', function (e) {
+      if (!swiping || !e.changedTouches || !e.changedTouches[0]) return;
+      swiping = false;
+      var dx = e.changedTouches[0].clientX - swipeStartX;
+      if (Math.abs(dx) > 36) {
+        stepHeroSlide(dx < 0 ? 1 : -1);
+        startHeroAutoSlide();
+      }
+    });
+  }
+
+  /* ========================================================================
+     8. DETAIL VIEW, DARK GREY DOWNLOAD BUTTON & FLAT UNBOXED EPISODE LIST
+     ======================================================================== */
+  function getAvailableSeasonsList(item) {
+    if (!item) return [1];
+    if (item.seasons) {
+      return Object.keys(item.seasons)
+        .map(Number)
+        .filter(function (n) {
+          return isFinite(n) && n > 0;
+        })
+        .sort(function (a, b) {
+          return a - b;
+        });
+    }
+    if (Array.isArray(item.availableSeasons) && item.availableSeasons.length > 0) {
+      return item.availableSeasons.slice().sort(function (a, b) {
+        return a - b;
+      });
+    }
+    if (item.seasonUrls && Object.keys(item.seasonUrls).length > 0) {
+      return Object.keys(item.seasonUrls)
+        .map(Number)
+        .filter(function (n) {
+          return isFinite(n) && n > 0;
+        })
+        .sort(function (a, b) {
+          return a - b;
+        });
+    }
+    return [item.seasonNumber || 1];
+  }
+
+  function getCachedSeasonDownloads(item, sNum) {
+    if (!item) return [];
+    if (item._seasonDownloads && Array.isArray(item._seasonDownloads[sNum])) {
+      return item._seasonDownloads[sNum];
+    }
+    return item._cachedDownloads || [];
+  }
+
+  function buildEpisodeSpecsForItem(item, downloads) {
+    if (item.seasons) {
+      var eps = item.seasons[currentSeason] || item.seasons[1] || [];
+      return eps.map(function (ep, idx) {
+        var sizeInfo = Normalizer.resolveDownloadSizeInfo(
+          {quality: '1080p HD', format: 'mkv', isMovie: false},
+          item,
+          OPFS.getEpisodeRecord(item.id, 's' + currentSeason + '-e' + (idx + 1)),
+          0
+        );
+        return {
+          epKey: 's' + currentSeason + '-e' + (idx + 1),
+          isMovie: false,
+          season: currentSeason,
+          episodeNumber: idx + 1,
+          episodeIndex: idx,
+          shortCode: 'S' + currentSeason + ' • E' + (idx + 1),
+          title: ep.title,
+          sub: '1080p HD • ' + currentSeason + 'x0' + (idx + 1),
+          thumb: ep.thumb || item.poster,
+          streamUrl: '',
+          quality: '1080p HD',
+          sizeBytes: sizeInfo.bytes,
+          sizeLabel: sizeInfo.label,
+        };
+      });
+    }
+
+    if (downloads && downloads.length > 0) {
+      return downloads.slice(0, 32).map(function (dl, idx) {
+        var isSingleMovie = item.mediaType === 'movie' && downloads.length === 1;
+        var norm = Normalizer.normalizeEpisodeLabel(
+          dl.label || (isSingleMovie ? item.cleanTitle : 'Episode ' + (idx + 1)),
+          idx,
+          currentSeason
+        );
+        var streamUrl = dl.streamUrl || dl.watch_url || dl.url || '';
+        var epKey = isSingleMovie ? 'movie' : 's' + norm.seasonNumber + '-e' + norm.episodeNumber;
+        var opfsRec = OPFS.getEpisodeRecord(item.id, epKey);
+        var probed = Api.getProbedSize ? Api.getProbedSize(streamUrl) : 0;
+        var sizeInfo = Normalizer.resolveDownloadSizeInfo(
+          Object.assign({}, dl, {isMovie: isSingleMovie}),
+          item,
+          opfsRec,
+          probed
+        );
+        var metaParts = [dl.quality || '1080p HD', dl.format ? dl.format.toUpperCase() : ''].filter(
+          Boolean
+        );
+        return {
+          epKey: epKey,
+          isMovie: isSingleMovie,
+          season: norm.seasonNumber,
+          episodeNumber: norm.episodeNumber,
+          episodeIndex: idx,
+          shortCode: isSingleMovie ? 'Movie' : norm.shortCode,
+          title: isSingleMovie ? item.cleanTitle : norm.title,
+          sub: metaParts.join(' • '),
+          thumb: item.poster,
+          streamUrl: streamUrl,
+          quality: dl.quality || '1080p HD',
+          sizeBytes: sizeInfo.bytes,
+          sizeLabel: sizeInfo.label,
+        };
+      });
+    }
+
+    var singleMovieFallback = item.mediaType === 'movie';
+    var fbKey = singleMovieFallback ? 'movie' : 's' + currentSeason + '-e1';
+    var fbSize = Normalizer.resolveDownloadSizeInfo(
+      {quality: '1080p HD', format: 'mkv', isMovie: singleMovieFallback},
+      item,
+      OPFS.getEpisodeRecord(item.id, fbKey),
+      0
+    );
+    return [
+      {
+        epKey: fbKey,
+        isMovie: singleMovieFallback,
+        season: currentSeason,
+        episodeNumber: 1,
+        episodeIndex: 0,
+        shortCode: singleMovieFallback ? 'Movie' : 'S' + currentSeason + ' • E1',
+        title: singleMovieFallback ? item.cleanTitle : 'Episode 1',
+        sub: item.year + ' • 1080p HD',
+        thumb: item.poster,
+        streamUrl: '',
+        quality: '1080p HD',
+        sizeBytes: fbSize.bytes,
+        sizeLabel: fbSize.label,
+      },
+    ];
+  }
+
+  function updateSaveUI() {
+    var homeId = homeHeroItem.id;
+    var detailId = activeDetailItem.id;
+    if (heroSaveBtn) heroSaveBtn.classList.toggle('is-saved', savedSet.has(homeId));
+    if (heroSaveLabel) heroSaveLabel.textContent = savedSet.has(homeId) ? 'Saved' : 'Save';
+    if (detailBookmarkBtn) detailBookmarkBtn.classList.toggle('is-saved', savedSet.has(detailId));
+  }
+
+  function updateDetailProgressUI() {
+    if (!activeDetailItem) return;
+    watchMap = Storage.loadWatchMap(profileKey);
+    var rec = watchMap[activeDetailItem.id];
+    var pct = rec ? clampPercent(rec.percent) : 0;
+    var rounded = Math.round(pct);
+    if (detailPlayLabel) {
+      if (pct >= 99) {
+        detailPlayLabel.textContent = 'Watch Again';
+      } else if (pct > 0) {
+        detailPlayLabel.textContent = 'Resume • ' + rounded + '%';
+      } else {
+        detailPlayLabel.textContent = 'Play';
+      }
+    }
+    if (detailProgressWrap && detailProgressFill && detailProgressText) {
+      if (pct > 0) {
+        detailProgressWrap.hidden = false;
+        detailProgressFill.style.width = pct + '%';
+        detailProgressText.textContent = rounded + '% watched';
+      } else {
+        detailProgressWrap.hidden = true;
+      }
+    }
+  }
+
+  function getActiveEpisodeSpec() {
+    var specs = buildEpisodeSpecsForItem(
+      activeDetailItem,
+      getCachedSeasonDownloads(activeDetailItem, currentSeason)
+    );
+    return specs[currentEpisodeIndex] || specs[0];
+  }
+
+  function updateDetailDownloadButton() {
+    if (!detailDownloadBtn || !detailDownloadLabel || !activeDetailItem) return;
+    var spec = getActiveEpisodeSpec();
+    var opfsRec = OPFS.getEpisodeRecord(activeDetailItem.id, spec.epKey);
+    var baseLabel =
+      activeDetailItem.mediaType === 'movie'
+        ? 'Download Movie'
+        : 'Download ' + spec.shortCode;
+
+    if (detailDownloadSize) {
+      detailDownloadSize.textContent = spec.sizeLabel || '';
+    }
+
+    detailDownloadBtn.classList.remove('is-complete');
+    if (!opfsRec) {
+      detailDownloadLabel.textContent = baseLabel;
+    } else if (opfsRec.status === 'completed') {
+      detailDownloadBtn.classList.add('is-complete');
+      detailDownloadLabel.textContent =
+        activeDetailItem.mediaType === 'movie'
+          ? 'Downloaded • Watch Offline'
+          : 'Downloaded ' + spec.shortCode;
+    } else if (opfsRec.status === 'downloading') {
+      detailDownloadLabel.textContent =
+        'Downloading ' + (activeDetailItem.mediaType === 'movie' ? 'Movie' : spec.shortCode) +
+        ' • ' +
+        Math.round(opfsRec.percent || 0) +
+        '%';
+    } else if (opfsRec.status === 'paused') {
+      detailDownloadLabel.textContent =
+        'Resume ' + (activeDetailItem.mediaType === 'movie' ? 'Movie' : spec.shortCode) +
+        ' • ' +
+        Math.round(opfsRec.percent || 0) +
+        '%';
+    } else {
+      detailDownloadLabel.textContent = 'Queued • ' + spec.shortCode;
+    }
+  }
+
+  function renderSeasonMenu(item) {
+    if (!seasonMenu || !seasonToggleBtn) return;
+    var seasons = getAvailableSeasonsList(item);
+    seasonMenu.innerHTML = '';
+
+    if (item.mediaType !== 'series' || seasons.length === 0) {
+      seasonToggleBtn.disabled = true;
+      seasonMenu.hidden = true;
+      return;
+    }
+
+    seasonToggleBtn.disabled = seasons.length <= 1;
+    seasons.forEach(function (sNum) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'season-menu-item' + (sNum === currentSeason ? ' is-current' : '');
+      var sEntry = item.seasonUrls && item.seasonUrls[sNum] && item.seasonUrls[sNum][0];
+      var sYear = sEntry && sEntry.year ? String(sEntry.year) : '';
+      btn.innerHTML =
+        '<span>Season ' +
+        sNum +
+        '</span>' +
+        (sYear ? '<span class="season-menu-year">' + escapeHtml(sYear) + '</span>' : '');
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        seasonMenu.hidden = true;
+        seasonToggleBtn.classList.remove('is-open');
+        seasonToggleBtn.setAttribute('aria-expanded', 'false');
+        if (sNum !== currentSeason) {
+          switchDetailSeason(sNum);
+        }
+      });
+      seasonMenu.appendChild(btn);
+    });
+  }
+
+  async function switchDetailSeason(sNum) {
+    if (!activeDetailItem) return;
+    currentSeason = sNum;
+    currentEpisodeIndex = 0;
+    if (seasonLabel) seasonLabel.textContent = 'Season ' + currentSeason;
+    renderSeasonMenu(activeDetailItem);
+
+    if (activeDetailItem.seasons) {
+      renderDetailEpisodes(activeDetailItem, []);
+      syncUrlState(false);
+      return;
+    }
+
+    var existing = getCachedSeasonDownloads(activeDetailItem, currentSeason);
+    if (existing.length > 0 && activeDetailItem._seasonDownloads && activeDetailItem._seasonDownloads[currentSeason]) {
+      renderDetailEpisodes(activeDetailItem, existing);
+      syncUrlState(false);
+      return;
+    }
+
+    if (episodesList) {
+      episodesList.innerHTML =
+        '<div class="sheet-empty">Loading Season ' + currentSeason + ' episodes...</div>';
+    }
+    var det = await Api.fetchSeasonDownloads(activeDetailItem, currentSeason);
+    if (det && activeDetailItem) {
+      activeDetailItem._seasonDownloads = activeDetailItem._seasonDownloads || {};
+      activeDetailItem._seasonDownloads[currentSeason] = det.downloads || [];
+      activeDetailItem._cachedDownloads = det.downloads || [];
+      renderDetailEpisodes(activeDetailItem, det.downloads || []);
+    } else {
+      renderDetailEpisodes(activeDetailItem, []);
+    }
+    syncUrlState(false);
+  }
+
+  function renderDownloadIconHtml(opfsRec) {
+    if (opfsRec && opfsRec.status === 'completed') {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+    }
+    if (opfsRec && (opfsRec.status === 'downloading' || opfsRec.status === 'paused')) {
+      return '<span class="ep-dl-pct">' + Math.round(opfsRec.percent || 0) + '%</span>';
+    }
+    if (opfsRec && opfsRec.status === 'queued') {
+      return '<span class="ep-dl-pct">•••</span>';
+    }
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>';
+  }
+
+  function renderDetailEpisodes(item, downloads) {
+    if (!episodesList || !seasonLabel) return;
+    episodesList.innerHTML = '';
+    watchMap = Storage.loadWatchMap(profileKey);
+    var watchRec = watchMap[item.id];
+    var epProgressMap = (watchRec && watchRec.episodes) || {};
+    var specs = buildEpisodeSpecsForItem(item, downloads);
+    var totalSeasonBytes = specs.reduce(function (acc, s) {
+      return acc + (s.sizeBytes || 0);
+    }, 0);
+
+    if (item.mediaType === 'series') {
+      seasonLabel.textContent = 'Season ' + currentSeason;
+      if (batchDownloadBtn && batchDownloadLabel) {
+        batchDownloadBtn.hidden = specs.length <= 1;
+        batchDownloadLabel.textContent = 'Download S' + currentSeason + ' (' + specs.length + ')';
+        if (batchDownloadSize) {
+          batchDownloadSize.textContent = totalSeasonBytes > 0 ? '~' + Normalizer.formatBytes(totalSeasonBytes) : '';
+        }
+      }
+    } else {
+      seasonLabel.textContent = 'Feature Film';
+      if (batchDownloadBtn) batchDownloadBtn.hidden = true;
+    }
+
+    renderSeasonMenu(item);
+
+    specs.forEach(function (spec) {
+      var epPct =
+        epProgressMap['s' + spec.season + '-e' + spec.episodeIndex] !== undefined
+          ? epProgressMap['s' + spec.season + '-e' + spec.episodeIndex]
+          : watchRec && watchRec.episodeIndex === spec.episodeIndex
+            ? watchRec.percent
+            : 0;
+      var opfsRec = OPFS.getEpisodeRecord(item.id, spec.epKey);
+
+      var row = document.createElement('div');
+      row.className = 'episode-card';
+
+      var playBtn = document.createElement('button');
+      playBtn.type = 'button';
+      playBtn.className = 'episode-play-zone';
+      playBtn.innerHTML =
+        '<div class="episode-thumb">' +
+        '<img src="' +
+        escapeHtml(spec.thumb) +
+        '" alt="' +
+        escapeHtml(spec.title) +
+        '" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./assets/images/cw-witcher.png\';" />' +
+        '<span class="episode-thumb-play" aria-hidden="true">' +
+        '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="8 5 19 12 8 19 8 5"/></svg>' +
+        '</span>' +
+        (epPct > 0
+          ? '<div class="episode-thumb-progress"><div class="episode-thumb-progress-fill" style="width:' +
+            clampPercent(epPct) +
+            '%"></div></div>'
+          : '') +
+        '</div>' +
+        '<div class="episode-info">' +
+        '<div class="episode-title">' +
+        escapeHtml(spec.title) +
+        '</div>' +
+        '<div class="episode-sub">' +
+        escapeHtml(spec.sub) +
+        (epPct > 0 ? ' • ' + Math.round(epPct) + '% watched' : '') +
+        '</div>' +
+        '</div>';
+
+      playBtn.addEventListener('click', function () {
+        currentEpisodeIndex = spec.episodeIndex;
+        openPlayPage(item, {
+          season: spec.season,
+          episodeIndex: spec.episodeIndex,
+          startPercent: epPct >= 99 ? 0 : epPct,
+          streamUrl: spec.streamUrl,
+        });
+      });
+
+      var dlCol = document.createElement('div');
+      dlCol.className = 'ep-dl-col';
+
+      var dlBtn = document.createElement('button');
+      dlBtn.type = 'button';
+      dlBtn.className =
+        'ep-dl-btn' +
+        (opfsRec && opfsRec.status === 'completed'
+          ? ' is-done'
+          : opfsRec && (opfsRec.status === 'downloading' || opfsRec.status === 'paused')
+            ? ' is-active'
+            : '');
+      dlBtn.setAttribute('aria-label', 'Download ' + spec.title);
+      dlBtn.innerHTML = renderDownloadIconHtml(opfsRec);
+      dlBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (opfsRec && opfsRec.status === 'completed') {
+          showToast('Saved offline • ' + spec.shortCode);
+          return;
+        }
+        var resRec = OPFS.queueEpisode(item, spec);
+        if (resRec && resRec.status === 'paused') {
+          showToast('Download paused • Resumable anytime');
+        } else {
+          showToast('Saving ' + spec.shortCode + ' to OPFS');
+        }
+        updateDetailDownloadButton();
+      });
+
+      var sizeEl = document.createElement('span');
+      sizeEl.className = 'ep-dl-size';
+      sizeEl.textContent = spec.sizeLabel;
+
+      dlCol.appendChild(dlBtn);
+      dlCol.appendChild(sizeEl);
+
+      row.appendChild(playBtn);
+      row.appendChild(dlCol);
+      episodesList.appendChild(row);
+
+      if (spec.streamUrl && Api.probeDownloadSize && spec.sizeLabel.indexOf('~') === 0) {
+        Api.probeDownloadSize(spec.streamUrl).then(function (realBytes) {
+          if (realBytes > 0 && sizeEl.isConnected) {
+            spec.sizeBytes = realBytes;
+            spec.sizeLabel = Normalizer.formatBytes(realBytes);
+            sizeEl.textContent = spec.sizeLabel;
+            if (spec.episodeIndex === currentEpisodeIndex && detailDownloadSize) {
+              detailDownloadSize.textContent = spec.sizeLabel;
+            }
+          }
+        });
+      }
+    });
+
+    updateDetailDownloadButton();
+  }
+
+  async function openDetail(item, opts) {
+    if (!item) return;
+    var o = opts || {};
+    Storage.cacheTitleSnapshot(item);
+    Api.itemRegistry.set(item.id, item);
+    activeDetailItem = item;
+    watchMap = Storage.loadWatchMap(profileKey);
+    var savedRec = watchMap[item.id];
+    var seasonsAvail = getAvailableSeasonsList(item);
+    currentSeason =
+      o.season ||
+      (savedRec && savedRec.season) ||
+      (seasonsAvail.length > 0 ? seasonsAvail[0] : item.seasonNumber || 1);
+    currentEpisodeIndex =
+      o.episodeIndex !== undefined
+        ? o.episodeIndex
+        : savedRec && savedRec.episodeIndex !== undefined
+          ? savedRec.episodeIndex
+          : 0;
+
+    if (
+      o.restorePct !== null &&
+      o.restorePct !== undefined &&
+      o.restorePct > 0 &&
+      (!savedRec || o.restorePct > savedRec.percent)
+    ) {
+      var res = Storage.recordWatchProgress(profileKey, item, {
+        percent: o.restorePct,
+        season: currentSeason,
+        episodeIndex: currentEpisodeIndex,
+      });
+      if (res) watchMap = res.watchMap;
+      renderContinueWatching();
+    }
+
+    var isWitcherHero = item.id === 'witcher';
+    if (detailHeroImg) {
+      detailHeroImg.src = item.bg || item.poster;
+      detailHeroImg.alt = item.cleanTitle + ' artwork';
+      detailHeroImg.classList.toggle('is-popout-witcher', isWitcherHero);
+    }
+    if (geraltPopout) {
+      geraltPopout.style.display = isWitcherHero ? 'block' : 'none';
+    }
+    if (detailKickerLabel) {
+      detailKickerLabel.textContent = item.kicker || (item.mediaType === 'series' ? 'SERIES' : 'FILM');
+    }
+    if (detailTitle) {
+      detailTitle.textContent = (item.displayTitle || item.cleanTitle).toUpperCase();
+    }
+    if (detailGenres) {
+      var genres = item.genres || [
+        item.mediaType === 'series' ? 'TV Series' : 'Movie',
+        item.seasonsLabel || item.seasonInfo || (item.category ? item.category.charAt(0).toUpperCase() + item.category.slice(1) : 'Drama'),
+        String(item.year || 2026),
+      ];
+      detailGenres.innerHTML = genres
+        .map(function (g) {
+          return '<span>' + escapeHtml(g) + '</span>';
+        })
+        .join('<span class="genre-dot" aria-hidden="true"></span>');
+    }
+
+    if (detailSynopsis) {
+      detailSynopsis.textContent =
+        item.synopsis || 'Loading synopsis and stream sources for ' + item.cleanTitle + '...';
+    }
+    if (detailMatch) detailMatch.textContent = item.match || '97% Match';
+    if (detailYear) detailYear.textContent = String(item.year || 2026);
+    if (detailSeasons) {
+      detailSeasons.textContent =
+        item.seasonsLabel || item.seasonInfo || (item.mediaType === 'series' ? 'Season ' + currentSeason : 'Feature');
+    }
+    if (detailRating) detailRating.textContent = item.rating || '16+';
+    if (seasonMenu) seasonMenu.hidden = true;
+    if (seasonToggleBtn) {
+      seasonToggleBtn.classList.remove('is-open');
+      seasonToggleBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    updateSaveUI();
+    updateDetailProgressUI();
+    renderDetailEpisodes(item, getCachedSeasonDownloads(item, currentSeason));
+
+    if (detailScroll) detailScroll.scrollTop = 0;
+    if (detailTopbar) detailTopbar.classList.remove('is-scrolled');
+    if (geraltPopout) {
+      geraltPopout.style.transform = '';
+      geraltPopout.style.opacity = '';
+    }
+
+    isDetailOpen = true;
+    if (phoneStage) phoneStage.classList.add('is-detail');
+    if (detailStage) detailStage.setAttribute('aria-hidden', 'false');
+    UrlState.syncThemeColorMeta(item.themeColor || '#060606');
+    if (!o.skipUrlPush) syncUrlState(true);
+
+    if (item.url && !item.seasons) {
+      var det = await Api.fetchItemDetails(item, currentSeason);
+      if (det && activeDetailItem.id === item.id) {
+        if (det.synopsis && detailSynopsis) {
+          detailSynopsis.textContent = det.synopsis;
+        } else if (detailSynopsis && !item.synopsis) {
+          detailSynopsis.textContent =
+            item.cleanTitle + ' (' + item.year + ') — Stream or download offline in HD.';
+        }
+        if (det.poster && detailHeroImg && item.poster.indexOf('image.tmdb.org') === -1) {
+          item.poster = det.poster;
+          detailHeroImg.src = item.bg || det.poster;
+        }
+        if (detailSeasons && item.seasonsLabel) {
+          detailSeasons.textContent = item.seasonsLabel;
+        }
+        item._seasonDownloads = item._seasonDownloads || {};
+        item._seasonDownloads[currentSeason] = det.downloads || [];
+        item._cachedDownloads = det.downloads || [];
+        item.synopsis = det.synopsis || item.synopsis;
+        Storage.cacheTitleSnapshot(item);
+        renderDetailEpisodes(item, item._cachedDownloads);
+      }
+    }
+  }
+
+  function closeDetail(skipUrlPush) {
+    isDetailOpen = false;
+    if (geraltPopout) {
+      geraltPopout.style.transform = '';
+      geraltPopout.style.opacity = '';
+    }
+    if (phoneStage) phoneStage.classList.remove('is-detail');
+    if (detailStage) detailStage.setAttribute('aria-hidden', 'true');
+    UrlState.syncThemeColorMeta('#060606');
+    updateSaveUI();
+    if (!skipUrlPush) syncUrlState(true);
+  }
+
+  /* ========================================================================
+     9. FULL-SCREEN NETFLIX SEARCH GRID PAGE (NO AUTO-INPUT FOCUS)
+     ======================================================================== */
+  var searchDebounce = null;
+  var searchCatalogPool = [];
+
+  function getMergedBrowsePool() {
+    var seen = new Map();
+    Object.values(FEATURED_CATALOG).forEach(function (it) {
+      seen.set(it.id, it);
+    });
+    heroCarouselItems.forEach(function (it) {
+      if (it && it.id) seen.set(it.id, it);
+    });
+    Api.itemRegistry.forEach(function (it, id) {
+      seen.set(id, it);
+    });
+    return Normalizer.deduplicateItems(Array.from(seen.values()));
+  }
+
+  function renderSearchGrid(items, headingText) {
+    if (!searchGrid) return;
+    if (searchGridHeading) searchGridHeading.textContent = headingText;
+    if (searchGridCount) searchGridCount.textContent = items.length + ' titles';
+
+    searchGrid.innerHTML = '';
+    if (items.length === 0) {
+      searchGrid.innerHTML =
+        '<div class="sheet-empty" style="grid-column: 1 / -1;">No matching movies or series found</div>';
+      return;
+    }
+
+    items.slice(0, 60).forEach(function (item) {
+      var card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'grid-poster-card';
+      var safeTitle = escapeHtml(item.cleanTitle);
+      var seasonsCount =
+        item.availableSeasons && item.availableSeasons.length > 1
+          ? item.availableSeasons.length + ' Seasons'
+          : item.mediaType === 'series'
+            ? item.seasonsLabel || 'Series'
+            : 'Movie';
+      card.innerHTML =
+        '<div class="grid-poster-frame">' +
+        '<img src="' +
+        escapeHtml(item.poster) +
+        '" alt="' +
+        safeTitle +
+        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./assets/images/cw-witcher.png\';" />' +
+        '</div>' +
+        '<div class="grid-poster-title">' +
+        safeTitle +
+        '</div>' +
+        '<div class="grid-poster-meta">' +
+        item.year +
+        ' • ' +
+        escapeHtml(seasonsCount) +
+        '</div>';
+      card.addEventListener('click', function () {
+        setTabPage(null, true);
+        openDetail(item);
+      });
+      searchGrid.appendChild(card);
+    });
+  }
+
+  async function refreshSearchView() {
+    var q = searchInput ? searchInput.value.trim() : '';
+    if (searchClearBtn) searchClearBtn.hidden = !q;
+
+    if (q) {
+      if (searchGridHeading) searchGridHeading.textContent = 'Searching "' + q + '"...';
+      try {
+        var results = await Api.searchCatalog(q);
+        searchCatalogPool = results;
+        renderSearchGrid(results, 'Top Results');
+      } catch (_) {
+        renderSearchGrid([], 'Search Offline');
+      }
+      return;
+    }
+
+    // Filter chip browsing without needing keyboard input
+    var chip = activeSearchFilterChip || 'all';
+    var pool = getMergedBrowsePool();
+    var filtered = pool;
+    var heading = 'Recommended Movies & TV';
+
+    if (chip === 'movie') {
+      filtered = pool.filter(function (i) {
+        return i.mediaType === 'movie';
+      });
+      heading = 'Movies Catalog';
+    } else if (chip === 'series') {
+      filtered = pool.filter(function (i) {
+        return i.mediaType === 'series';
+      });
+      heading = 'TV Series Catalog';
+    } else if (chip === '2026') {
+      filtered = pool.filter(function (i) {
+        return i.year === 2026;
+      });
+      heading = '2026 Releases';
+    } else if (chip === 'horror' || chip === 'action' || chip === 'korean' || chip === 'animation') {
+      try {
+        var catFeed = await Api.fetchFeed(chip);
+        filtered = catFeed;
+      } catch (_) {
+        filtered = pool.filter(function (i) {
+          return i.category === chip;
+        });
+      }
+      heading = chip.charAt(0).toUpperCase() + chip.slice(1) + ' Picks';
+    }
+
+    renderSearchGrid(filtered, heading);
+  }
+
+  /* ========================================================================
+     10. NETFLIX-STYLE OPFS DOWNLOADS VIEW (BATCHED SERIES + EXPAND/WATCH/DELETE)
+     ======================================================================== */
+  function renderDownloadsPage() {
+    if (!downloadsList || !downloadsStorageLabel) return;
+    var totalBytes = OPFS.getTotalStorageBytes();
+    downloadsStorageLabel.textContent = formatBytes(totalBytes) + ' offline';
+
+    var shows = OPFS.getAllShows();
+    downloadsList.innerHTML = '';
+
+    if (shows.length === 0) {
+      downloadsList.innerHTML =
+        '<div class="dl-empty-state">' +
+        '<div class="dl-empty-title">No offline downloads yet</div>' +
+        '<div class="dl-empty-sub">Tap the Download button on any movie or series episode to store it offline in browser OPFS. Interrupted downloads resume automatically.</div>' +
+        '</div>';
+    } else {
+      shows.forEach(function (show) {
+        var eps = Object.values(show.episodes || {}).sort(function (a, b) {
+          if (a.season !== b.season) return a.season - b.season;
+          return a.episodeNumber - b.episodeNumber;
+        });
+        if (eps.length === 0) return;
+
+        var isSeriesBatch = show.mediaType === 'series' || eps.length > 1;
+        var completedCount = eps.filter(function (e) {
+          return e.status === 'completed';
+        }).length;
+        var activeEp = eps.find(function (e) {
+          return e.status === 'downloading';
+        });
+        var pausedEp = eps.find(function (e) {
+          return e.status === 'paused';
+        });
+        var totalShowBytes = eps.reduce(function (acc, e) {
+          return acc + (e.bytesWritten || 0);
+        }, 0);
+        var avgPct =
+          eps.reduce(function (acc, e) {
+            return acc + (e.percent || 0);
+          }, 0) / eps.length;
+
+        var groupEl = document.createElement('div');
+        groupEl.className = 'dl-show-group' + (show.expanded ? ' is-expanded' : '');
+
+        var rowEl = document.createElement('div');
+        rowEl.className = 'dl-show-row';
+
+        var metaLine = isSeriesBatch
+          ? eps.length +
+            (eps.length === 1 ? ' Episode' : ' Episodes') +
+            ' • ' +
+            formatBytes(totalShowBytes) +
+            (activeEp
+              ? ' • Downloading ' + Math.round(activeEp.percent) + '%'
+              : pausedEp
+                ? ' • Paused (' + completedCount + '/' + eps.length + ')'
+                : completedCount === eps.length
+                  ? ' • Offline Ready'
+                  : '')
+          : (activeEp
+              ? 'Downloading • ' + Math.round(activeEp.percent) + '%'
+              : pausedEp
+                ? 'Paused • ' + Math.round(pausedEp.percent) + '% • Tap resume'
+                : 'Ready Offline • ' + formatBytes(totalShowBytes));
+
+        rowEl.innerHTML =
+          '<div class="dl-poster-stack' +
+          (isSeriesBatch ? ' is-series' : '') +
+          '">' +
+          '<div class="dl-poster-thumb">' +
+          '<img src="' +
+          escapeHtml(show.poster) +
+          '" alt="' +
+          escapeHtml(show.title) +
+          '" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./assets/images/cw-witcher.png\';" />' +
+          '</div>' +
+          '</div>' +
+          '<button type="button" class="dl-show-info">' +
+          '<div class="dl-show-title">' +
+          escapeHtml(show.title) +
+          '</div>' +
+          '<div class="dl-show-meta">' +
+          escapeHtml(metaLine) +
+          '</div>' +
+          (avgPct < 100
+            ? '<div class="dl-bar-track"><div class="dl-bar-fill" style="width:' +
+              clampPercent(avgPct) +
+              '%"></div></div>'
+            : '') +
+          '</button>' +
+          '<div class="dl-row-actions">' +
+          (!isSeriesBatch
+            ? '<button type="button" class="dl-icon-btn dl-play-movie-btn" aria-label="Watch offline">' +
+              '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="7 5 19 12 7 19 7 5"/></svg>' +
+              '</button>' +
+              (activeEp
+                ? '<button type="button" class="dl-icon-btn dl-pause-btn" aria-label="Pause download">' +
+                  '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>' +
+                  '</button>'
+                : pausedEp
+                  ? '<button type="button" class="dl-icon-btn dl-resume-btn" aria-label="Resume download">' +
+                    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>' +
+                    '</button>'
+                  : '') +
+              '<button type="button" class="dl-icon-btn dl-del-show-btn" aria-label="Delete download">' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>' +
+              '</button>'
+            : '<button type="button" class="dl-icon-btn is-chevron" aria-label="Toggle episodes">' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>' +
+              '</button>') +
+          '</div>';
+
+        var infoBtn = rowEl.querySelector('.dl-show-info');
+        if (infoBtn) {
+          infoBtn.addEventListener('click', function () {
+            if (isSeriesBatch) {
+              OPFS.toggleShowExpanded(show.showId);
+            } else {
+              var firstEp = eps[0];
+              var showObj = lookupTitle(show.showId) || {
+                id: show.showId,
+                cleanTitle: show.title,
+                poster: show.poster,
+                bg: show.bg,
+                mediaType: show.mediaType,
+                year: show.year,
+                url: show.url,
+              };
+              openPlayPage(showObj, {
+                season: firstEp.season,
+                episodeIndex: firstEp.episodeIndex,
+                streamUrl: firstEp.streamUrl,
+              });
+            }
+          });
+        }
+
+        var chevBtn = rowEl.querySelector('.is-chevron');
+        if (chevBtn) {
+          chevBtn.addEventListener('click', function () {
+            OPFS.toggleShowExpanded(show.showId);
+          });
+        }
+
+        var playMovieBtn = rowEl.querySelector('.dl-play-movie-btn');
+        if (playMovieBtn) {
+          playMovieBtn.addEventListener('click', function () {
+            var ep0 = eps[0];
+            var showObj = lookupTitle(show.showId) || {
+              id: show.showId,
+              cleanTitle: show.title,
+              poster: show.poster,
+              bg: show.bg,
+              mediaType: show.mediaType,
+              year: show.year,
+              url: show.url,
+            };
+            openPlayPage(showObj, {
+              season: ep0.season,
+              episodeIndex: ep0.episodeIndex,
+              streamUrl: ep0.streamUrl,
+            });
+          });
+        }
+
+        var pauseBtn = rowEl.querySelector('.dl-pause-btn');
+        if (pauseBtn && activeEp) {
+          pauseBtn.addEventListener('click', function () {
+            OPFS.pauseTask(show.showId, activeEp.epKey);
+          });
+        }
+
+        var resumeBtn = rowEl.querySelector('.dl-resume-btn');
+        if (resumeBtn && pausedEp) {
+          resumeBtn.addEventListener('click', function () {
+            OPFS.resumeTask(show.showId, pausedEp.epKey);
+          });
+        }
+
+        var delShowBtn = rowEl.querySelector('.dl-del-show-btn');
+        if (delShowBtn) {
+          delShowBtn.addEventListener('click', function () {
+            OPFS.deleteShow(show.showId);
+            showToast('Deleted ' + show.title);
+          });
+        }
+
+        groupEl.appendChild(rowEl);
+
+        if (isSeriesBatch) {
+          var drawerEl = document.createElement('div');
+          drawerEl.className = 'dl-episodes-drawer';
+
+          eps.forEach(function (ep) {
+            var epRow = document.createElement('div');
+            epRow.className = 'dl-ep-item';
+            var epStatusText =
+              ep.status === 'completed'
+                ? 'Offline Ready • ' + formatBytes(ep.bytesWritten)
+                : ep.status === 'downloading'
+                  ? 'Downloading • ' + Math.round(ep.percent) + '%'
+                  : ep.status === 'paused'
+                    ? 'Paused • ' + Math.round(ep.percent) + '% • Tap resume'
+                    : 'Queued in batch';
+
+            epRow.innerHTML =
+              '<button type="button" class="dl-ep-main">' +
+              '<div class="dl-ep-name">' +
+              escapeHtml(ep.label + ' — ' + ep.title) +
+              '</div>' +
+              '<div class="dl-ep-status">' +
+              escapeHtml(epStatusText) +
+              '</div>' +
+              (ep.status !== 'completed'
+                ? '<div class="dl-bar-track"><div class="dl-bar-fill" style="width:' +
+                  clampPercent(ep.percent) +
+                  '%"></div></div>'
+                : '') +
+              '</button>' +
+              '<div class="dl-row-actions">' +
+              (ep.status === 'downloading'
+                ? '<button type="button" class="dl-icon-btn dl-ep-pause" aria-label="Pause">' +
+                  '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>' +
+                  '</button>'
+                : ep.status === 'paused'
+                  ? '<button type="button" class="dl-icon-btn dl-ep-resume" aria-label="Resume">' +
+                    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>' +
+                    '</button>'
+                  : '<button type="button" class="dl-icon-btn dl-ep-watch" aria-label="Watch">' +
+                    '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="7 5 19 12 7 19 7 5"/></svg>' +
+                    '</button>') +
+              '<button type="button" class="dl-icon-btn dl-ep-del" aria-label="Delete episode">' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>' +
+              '</button>' +
+              '</div>';
+
+            epRow.querySelector('.dl-ep-main').addEventListener('click', function () {
+              var showObj = lookupTitle(show.showId) || {
+                id: show.showId,
+                cleanTitle: show.title,
+                poster: show.poster,
+                bg: show.bg,
+                mediaType: show.mediaType,
+                year: show.year,
+                url: show.url,
+              };
+              openPlayPage(showObj, {
+                season: ep.season,
+                episodeIndex: ep.episodeIndex,
+                streamUrl: ep.streamUrl,
+              });
+            });
+
+            var watchBtn = epRow.querySelector('.dl-ep-watch');
+            if (watchBtn) {
+              watchBtn.addEventListener('click', function () {
+                var showObj = lookupTitle(show.showId) || {
+                  id: show.showId,
+                  cleanTitle: show.title,
+                  poster: show.poster,
+                  bg: show.bg,
+                  mediaType: show.mediaType,
+                  year: show.year,
+                  url: show.url,
+                };
+                openPlayPage(showObj, {
+                  season: ep.season,
+                  episodeIndex: ep.episodeIndex,
+                  streamUrl: ep.streamUrl,
+                });
+              });
+            }
+
+            var epPauseBtn = epRow.querySelector('.dl-ep-pause');
+            if (epPauseBtn) {
+              epPauseBtn.addEventListener('click', function () {
+                OPFS.pauseTask(show.showId, ep.epKey);
+              });
+            }
+
+            var epResumeBtn = epRow.querySelector('.dl-ep-resume');
+            if (epResumeBtn) {
+              epResumeBtn.addEventListener('click', function () {
+                OPFS.resumeTask(show.showId, ep.epKey);
+              });
+            }
+
+            epRow.querySelector('.dl-ep-del').addEventListener('click', function () {
+              OPFS.deleteEpisode(show.showId, ep.epKey);
+              showToast('Removed ' + ep.label);
+            });
+
+            drawerEl.appendChild(epRow);
+          });
+
+          // Clear All Episodes footer action inside drawer
+          var clearAllBtn = document.createElement('button');
+          clearAllBtn.type = 'button';
+          clearAllBtn.className = 'dl-ep-status';
+          clearAllBtn.style.textAlign = 'left';
+          clearAllBtn.style.color = '#ef4444';
+          clearAllBtn.style.paddingTop = '0.8cqw';
+          clearAllBtn.textContent = 'Delete All Episodes (' + show.title + ')';
+          clearAllBtn.addEventListener('click', function () {
+            OPFS.deleteShow(show.showId);
+            showToast('Deleted all ' + show.title + ' downloads');
+          });
+          drawerEl.appendChild(clearAllBtn);
+
+          groupEl.appendChild(drawerEl);
+        }
+
+        downloadsList.appendChild(groupEl);
+      });
+    }
+
+    // Saved to My List grid underneath Downloads
+    if (savedListBlock && savedGrid) {
+      var savedItems = Array.from(savedSet).map(lookupTitle).filter(Boolean);
+      if (savedItems.length === 0) {
+        savedListBlock.hidden = true;
+      } else {
+        savedListBlock.hidden = false;
+        savedGrid.innerHTML = '';
+        savedItems.forEach(function (item) {
+          var card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'grid-poster-card';
+          card.innerHTML =
+            '<div class="grid-poster-frame">' +
+            '<img src="' +
+            escapeHtml(item.poster) +
+            '" alt="' +
+            escapeHtml(item.cleanTitle) +
+            '" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./assets/images/cw-witcher.png\';" />' +
+            '</div>' +
+            '<div class="grid-poster-title">' +
+            escapeHtml(item.cleanTitle) +
+            '</div>';
+          card.addEventListener('click', function () {
+            setTabPage(null, true);
+            openDetail(item);
+          });
+          savedGrid.appendChild(card);
+        });
+      }
+    }
+  }
+
+  /* ========================================================================
+     11. FULL-SCREEN TAB PAGE SWITCHER (HOME | SEARCH | DOWNLOADS)
+     ======================================================================== */
+  function setTabPage(mode, skipUrlSync) {
+    activePageMode = mode === 'search' || mode === 'downloads' ? mode : null;
+
+    if (searchPage) {
+      var isSearch = activePageMode === 'search';
+      searchPage.classList.toggle('is-active', isSearch);
+      searchPage.setAttribute('aria-hidden', isSearch ? 'false' : 'true');
+    }
+    if (downloadsPage) {
+      var isDl = activePageMode === 'downloads';
+      downloadsPage.classList.toggle('is-active', isDl);
+      downloadsPage.setAttribute('aria-hidden', isDl ? 'false' : 'true');
+    }
+
+    navItems.forEach(function (n) {
+      var navTarget = n.getAttribute('data-nav');
+      n.classList.toggle('is-active', (activePageMode || 'home') === navTarget);
+    });
+
+    if (activePageMode === 'search') {
+      // NEVER auto-focus searchInput here so mobile keyboard stays dismissed & users browse mesh freely
+      refreshSearchView();
+      UrlState.syncThemeColorMeta('#060606');
+    } else if (activePageMode === 'downloads') {
+      renderDownloadsPage();
+      UrlState.syncThemeColorMeta('#060606');
+    } else {
+      UrlState.syncThemeColorMeta(isDetailOpen ? activeDetailItem.themeColor || '#060606' : '#060606');
+    }
+
+    if (!skipUrlSync) syncUrlState(false);
+  }
+
+  /* ========================================================================
+     12. EVENT WIRING
+     ======================================================================== */
+  if (homeScroll && homeTopbar) {
+    homeScroll.addEventListener(
+      'scroll',
+      function () {
+        homeTopbar.classList.toggle('is-scrolled', homeScroll.scrollTop > 18);
+      },
+      {passive: true}
+    );
+  }
+
+  if (detailScroll) {
+    detailScroll.addEventListener(
+      'scroll',
+      function () {
+        var st = detailScroll.scrollTop;
+        if (detailTopbar) {
+          detailTopbar.classList.toggle('is-scrolled', st > 18);
+        }
+        if (geraltPopout && isDetailOpen && activeDetailItem.id === 'witcher') {
+          if (st <= 1) {
+            geraltPopout.style.transform = '';
+            geraltPopout.style.opacity = '';
+          } else {
+            geraltPopout.style.transform = 'translate3d(0, ' + -st + 'px, 0)';
+            geraltPopout.style.opacity = String(Math.max(0, 1 - st / 38));
+          }
+        }
+      },
+      {passive: true}
+    );
+  }
+
+  [heroBackdrop, heroKickerTrigger, heroTitle, heroGenres].forEach(function (el) {
+    if (!el) return;
+    el.addEventListener('click', function () {
+      openDetail(homeHeroItem);
+    });
+  });
+
+  if (heroBackdrop) {
+    heroBackdrop.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openDetail(homeHeroItem);
+      }
+    });
+  }
+
+  if (heroPlayBtn) {
+    heroPlayBtn.addEventListener('click', function () {
+      openPlayPage(homeHeroItem);
+    });
+  }
+
+  if (detailPlayBtn) {
+    detailPlayBtn.addEventListener('click', function () {
+      var spec = getActiveEpisodeSpec();
+      openPlayPage(activeDetailItem, {
+        season: spec.season,
+        episodeIndex: spec.episodeIndex,
+        streamUrl: spec.streamUrl,
+      });
+    });
+  }
+
+  if (detailDownloadBtn) {
+    detailDownloadBtn.addEventListener('click', function () {
+      var spec = getActiveEpisodeSpec();
+      var existing = OPFS.getEpisodeRecord(activeDetailItem.id, spec.epKey);
+      if (existing && existing.status === 'completed') {
+        openPlayPage(activeDetailItem, {
+          season: spec.season,
+          episodeIndex: spec.episodeIndex,
+          streamUrl: spec.streamUrl,
+        });
+        return;
+      }
+      var rec = OPFS.queueEpisode(activeDetailItem, spec);
+      if (rec && rec.status === 'paused') {
+        showToast('Paused • Resumable from ' + Math.round(rec.percent || 0) + '%');
+      } else {
+        showToast(
+          activeDetailItem.mediaType === 'movie'
+            ? 'Downloading movie to OPFS'
+            : 'Downloading ' + spec.shortCode + ' to OPFS'
+        );
+      }
+      updateDetailDownloadButton();
+    });
+  }
+
+  if (batchDownloadBtn) {
+    batchDownloadBtn.addEventListener('click', function () {
+      var specs = buildEpisodeSpecsForItem(
+        activeDetailItem,
+        getCachedSeasonDownloads(activeDetailItem, currentSeason)
+      );
+      var added = OPFS.queueBatch(activeDetailItem, specs);
+      if (added > 0) {
+        showToast('Queued ' + added + ' episodes for batched OPFS download');
+      } else {
+        showToast('All Season ' + currentSeason + ' episodes already queued or saved');
+      }
+    });
+  }
+
+  if (detailBackBtn) {
+    detailBackBtn.addEventListener('click', function () {
+      closeDetail();
+    });
+  }
+
+  function toggleSave(targetItem) {
+    if (savedSet.has(targetItem.id)) {
+      savedSet.delete(targetItem.id);
+      showToast('Removed from Saved');
+    } else {
+      savedSet.add(targetItem.id);
+      Storage.cacheTitleSnapshot(targetItem);
+      showToast('Saved to My List');
+    }
+    Storage.persistSavedSet(profileKey, savedSet);
+    updateSaveUI();
+    if (activePageMode === 'downloads') renderDownloadsPage();
+  }
+
+  if (heroSaveBtn) {
+    heroSaveBtn.addEventListener('click', function () {
+      toggleSave(homeHeroItem);
+    });
+  }
+  if (detailBookmarkBtn) {
+    detailBookmarkBtn.addEventListener('click', function () {
+      toggleSave(activeDetailItem);
+    });
+  }
+  if (detailShareBtn) {
+    detailShareBtn.addEventListener('click', function () {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(window.location.href).catch(function () {});
+      }
+      showToast('Share link updated for ' + activeDetailItem.cleanTitle);
+    });
+  }
+
+  catCards.forEach(function (card) {
+    card.addEventListener('click', function () {
+      catCards.forEach(function (c) {
+        c.classList.remove('is-selected');
+      });
+      card.classList.add('is-selected');
+      selectedApiCategory = card.getAttribute('data-api-cat') || 'latest';
+      if (activeCategoryLabel) {
+        activeCategoryLabel.textContent = card.getAttribute('data-cat-title') || selectedApiCategory;
+      }
+      updateFilteredCategoryRail();
+      syncUrlState(false);
+    });
+  });
+
+  if (homeYearFilter) {
+    homeYearFilter.addEventListener('change', function () {
+      updateFilteredCategoryRail();
+      syncUrlState(false);
+    });
+  }
+  if (homeTypeFilter) {
+    homeTypeFilter.addEventListener('change', function () {
+      updateFilteredCategoryRail();
+      syncUrlState(false);
+    });
+  }
+
+  tabBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      tabBtns.forEach(function (b) {
+        b.classList.remove('is-active');
+      });
+      btn.classList.add('is-active');
+      var cat = btn.getAttribute('data-category');
+      activeTab = cat === 'movies' ? 'movies' : 'tv';
+      if (activeTab === 'movies') {
+        if (homeTypeFilter) homeTypeFilter.value = 'movie';
+        selectedApiCategory = 'movies';
+        if (activeCategoryLabel) activeCategoryLabel.textContent = 'Movies';
+        updateFilteredCategoryRail();
+        var movieSlideIdx = heroCarouselItems.findIndex(function (i) {
+          return i.mediaType === 'movie';
+        });
+        if (movieSlideIdx >= 0) {
+          applyHomeHero(heroCarouselItems[movieSlideIdx], movieSlideIdx, true);
+        }
+      } else {
+        if (homeTypeFilter) homeTypeFilter.value = 'all';
+        selectedApiCategory = 'latest';
+        if (activeCategoryLabel) activeCategoryLabel.textContent = 'Latest';
+        updateFilteredCategoryRail();
+        applyHomeHero(heroCarouselItems[0] || FEATURED_CATALOG.witcher, 0, true);
+      }
+      if (homeScroll) homeScroll.scrollTo({top: 0, behavior: 'smooth'});
+      syncUrlState(false);
+    });
+  });
+
+  if (seasonToggleBtn) {
+    seasonToggleBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var seasons = getAvailableSeasonsList(activeDetailItem);
+      if (seasons.length <= 1) {
+        showToast(activeDetailItem.seasonsLabel || 'Season ' + currentSeason);
+        return;
+      }
+      if (seasonMenu) {
+        var willOpen = seasonMenu.hidden;
+        seasonMenu.hidden = !willOpen;
+        seasonToggleBtn.classList.toggle('is-open', willOpen);
+        seasonToggleBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      }
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    if (seasonMenu && !seasonMenu.hidden && seasonDropdownWrap && !seasonDropdownWrap.contains(e.target)) {
+      seasonMenu.hidden = true;
+      if (seasonToggleBtn) {
+        seasonToggleBtn.classList.remove('is-open');
+        seasonToggleBtn.setAttribute('aria-expanded', 'false');
+      }
+    }
+  });
+
+  navItems.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var target = btn.getAttribute('data-nav');
+      if (target === 'home') {
+        setTabPage(null, true);
+        if (isDetailOpen) closeDetail();
+        else syncUrlState(false);
+      } else if (target === 'search' || target === 'downloads') {
+        setTabPage(target);
+      }
+    });
+  });
+
+  if (searchInput) {
+    searchInput.addEventListener('input', function () {
+      window.clearTimeout(searchDebounce);
+      syncUrlState(false);
+      searchDebounce = window.setTimeout(function () {
+        refreshSearchView();
+      }, 300);
+    });
+  }
+
+  if (searchClearBtn) {
+    searchClearBtn.addEventListener('click', function () {
+      if (searchInput) searchInput.value = '';
+      syncUrlState(false);
+      refreshSearchView();
+    });
+  }
+
+  searchCategoryChips.forEach(function (chipBtn) {
+    chipBtn.addEventListener('click', function () {
+      searchCategoryChips.forEach(function (c) {
+        c.classList.remove('is-active');
+      });
+      chipBtn.classList.add('is-active');
+      activeSearchFilterChip = chipBtn.getAttribute('data-search-cat') || 'all';
+      if (searchInput && searchInput.value) searchInput.value = '';
+      refreshSearchView();
+      syncUrlState(false);
+    });
+  });
+
+  /* ========================================================================
+     13. URL STATE RECOVERY (RELOAD + BACK/FORWARD)
+     ======================================================================== */
+  function buildItemFromParsedUrl(st) {
+    if (!st.title) return null;
+    var cached = lookupTitle(st.title);
+    if (cached) return cached;
+    return {
+      id: st.title,
+      cleanTitle: st.name || st.title,
+      year: st.myear,
+      mediaType: st.mtype,
+      kicker: st.mtype === 'series' ? 'SERIES' : 'FILM',
+      url: st.url,
+      poster: st.mposter,
+    };
+  }
+
+  function restoreStateFromUrl() {
+    isRestoringFromUrl = true;
+    try {
+      var st = UrlState.parseBrowseState();
+
+      activeTab = st.tab;
+      tabBtns.forEach(function (b) {
+        b.classList.toggle('is-active', b.getAttribute('data-category') === activeTab);
+      });
+
+      selectedApiCategory = st.cat || (activeTab === 'movies' ? 'movies' : 'latest');
+      var matchedCatTitle = selectedApiCategory === 'movies' ? 'Movies' : 'Latest';
+      catCards.forEach(function (c) {
+        var isSel = c.getAttribute('data-api-cat') === selectedApiCategory;
+        c.classList.toggle('is-selected', isSel);
+        if (isSel) matchedCatTitle = c.getAttribute('data-cat-title') || matchedCatTitle;
+      });
+      if (activeCategoryLabel) activeCategoryLabel.textContent = matchedCatTitle;
+
+      if (homeYearFilter) homeYearFilter.value = st.year;
+      if (homeTypeFilter) {
+        homeTypeFilter.value = st.type !== 'all' ? st.type : activeTab === 'movies' ? 'movie' : 'all';
+      }
+
+      if (st.st && st.st !== 'all') {
+        activeSearchFilterChip = st.st;
+        searchCategoryChips.forEach(function (c) {
+          c.classList.toggle('is-active', c.getAttribute('data-search-cat') === activeSearchFilterChip);
+        });
+      }
+      if (searchInput && st.q) searchInput.value = st.q;
+
+      var slideNum = st.slide || 0;
+      if (slideNum >= 0 && slideNum < heroCarouselItems.length) {
+        activeHeroSlide = slideNum;
+        applyHomeHero(heroCarouselItems[activeHeroSlide] || FEATURED_CATALOG.witcher, activeHeroSlide, false);
+      }
+
+      if (st.sheet === 'search' || st.sheet === 'downloads') {
+        setTabPage(st.sheet, true);
+      } else {
+        setTabPage(null, true);
+      }
+
+      if (st.title) {
+        var targetItem = buildItemFromParsedUrl(st);
+        if (targetItem) {
+          openDetail(targetItem, {
+            season: st.season,
+            episodeIndex: st.ep,
+            restorePct: st.pct,
+            skipUrlPush: true,
+          });
+        }
+      } else {
+        closeDetail(true);
+      }
+    } finally {
+      isRestoringFromUrl = false;
+    }
+  }
+
+  window.addEventListener('popstate', restoreStateFromUrl);
+
+  /* ========================================================================
+     14. HYDRATE DYNAMIC HERO SPOTLIGHT, 7 CAROUSELS & OPFS AUTO-RESUME
+     ======================================================================== */
+  async function hydrateAllCarousels() {
+    var results = await Promise.allSettled([
+      Api.fetchFeed('latest'),
+      Api.fetchFeed('horror'),
+      Api.fetchFeed('action'),
+      Api.fetchFeed('animation'),
+      Api.fetchFeed('movies'),
+      Api.fetchHeroSpotlightByQueries(HERO_SPOTLIGHT_QUERIES),
+    ]);
+
+    var latest = results[0].status === 'fulfilled' ? results[0].value : [];
+    var horror = results[1].status === 'fulfilled' ? results[1].value : [];
+    var action = results[2].status === 'fulfilled' ? results[2].value : [];
+    var animation = results[3].status === 'fulfilled' ? results[3].value : [];
+    var movies = results[4].status === 'fulfilled' ? results[4].value : [];
+    var spotlight = results[5].status === 'fulfilled' ? results[5].value : [];
+
+    var combinedHero = [FEATURED_CATALOG.witcher].concat(spotlight);
+    if (combinedHero.length > 1) {
+      heroCarouselItems = combinedHero.slice(0, 9);
+      renderHeroDots();
+      if (activeHeroSlide > 0 && heroCarouselItems[activeHeroSlide]) {
+        applyHomeHero(heroCarouselItems[activeHeroSlide], activeHeroSlide, false);
+      }
+    }
+
+    updateFilteredCategoryRail();
+    renderTop10Rail(railTop10, latest.length ? latest : movies);
+    renderPosterRail(railHorror, horror, 'year');
+
+    var releases2026 = Normalizer.applyFilters(movies.concat(latest), '2026', 'all');
+    renderWideRail(railNewReleases, Normalizer.deduplicateItems(releases2026));
+
+    renderFamilyRail(railAnimation, animation);
+    renderPosterRail(railAction, action, 'year');
+
+    if (activePageMode === 'search') {
+      refreshSearchView();
+    }
+  }
+
+  // Listen to real OPFS progress changes across Detail & Downloads views
+  OPFS.init(function () {
+    if (isDetailOpen && activeDetailItem) {
+      renderDetailEpisodes(activeDetailItem, activeDetailItem._cachedDownloads || []);
+    }
+    if (activePageMode === 'downloads') {
+      renderDownloadsPage();
+    }
+  }).then(function (resumedCount) {
+    if (resumedCount > 0) {
+      showToast('Resuming ' + resumedCount + ' interrupted OPFS download' + (resumedCount > 1 ? 's' : ''));
+    }
+  });
+
+  // Refresh Continue Watching whenever user navigates back from play.html
+  window.addEventListener('pageshow', function () {
+    renderContinueWatching();
+    if (isDetailOpen && activeDetailItem) {
+      updateDetailProgressUI();
+      renderDetailEpisodes(activeDetailItem, activeDetailItem._cachedDownloads || []);
+    }
+  });
+
+  UrlState.syncThemeColorMeta('#060606');
+  renderHeroDots();
+  applyHomeHero(FEATURED_CATALOG.witcher, 0, false);
+  renderContinueWatching();
+  restoreStateFromUrl();
+  hydrateAllCarousels();
+  startHeroAutoSlide();
+})();

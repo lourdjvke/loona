@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Who is watching? — StreamFlix Mobile</title>
+    <meta
+      name="description"
+      content="Select or create a streaming profile to start watching movies, series, and programs."
+    />
+    <meta property="og:title" content="Who is watching? — StreamFlix Mobile" />
+    <meta property="og:description" content="Choose your profile on StreamFlix Mobile." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- Browser & Mobile Status Bar Theme Color -->
+    <meta name="theme-color" content="#060606" />
+    <meta name="msapplication-TileColor" content="#060606" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body data-page="profiles">
+    <main class="app-canvas">
+      <section class="phone-shell profiles-shell" aria-label="Profile selection screen">
+        <!-- Top Brand Header -->
+        <header class="profiles-header">
+          <a href="./index.html" class="brand-logo-link" aria-label="Back to welcome screen">
+            <svg
+              class="netflix-n-svg"
+              viewBox="0 0 28 50"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
+            >
+              <path d="M0 0H8.6V50L0 48.2V0Z" fill="#B20710" />
+              <path d="M19.4 0H28V48.2L19.4 50V0Z" fill="#B20710" />
+              <path d="M0 0H8.8L28 48.2L19.2 50L0 0Z" fill="#E30913" />
+            </svg>
+          </a>
+
+          <button
+            type="button"
+            class="edit-profiles-btn"
+            id="toggleEditBtn"
+            aria-label="Edit profiles"
+            aria-pressed="false"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 20h9" opacity="0" />
+              <path d="M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6" />
+              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z" />
+            </svg>
+            <span class="edit-done-label">Done</span>
+          </button>
+        </header>
+
+        <h1 class="profiles-heading">Who is<br />watching?</h1>
+
+        <div class="profiles-scroll" id="profilesScroll">
+          <div class="profiles-grid" id="profilesGrid">
+            <!-- Rendered by vanilla JS with immediate fallback cards -->
+            <button
+              type="button"
+              class="profile-card profile-card--add"
+              id="addProfileCard"
+              aria-label="Add a new profile"
+            >
+              <span class="add-circle" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M12 5v14M5 12h14" stroke-linecap="round" />
+                </svg>
+              </span>
+              <span class="add-label">Add a<br />new profile</span>
+            </button>
+
+            <a href="./browse.html?profile=stella" class="profile-card profile-card--member" data-profile-id="stella">
+              <img class="profile-avatar" src="./assets/images/profile-stella.png" alt="Stella profile" />
+              <span class="profile-pill">
+                <span class="status-dot status-dot--online" aria-hidden="true"></span>
+                <span class="profile-pill-name">Stella</span>
+              </span>
+            </a>
+
+            <a href="./browse.html?profile=hendrix" class="profile-card profile-card--member" data-profile-id="hendrix">
+              <img class="profile-avatar" src="./assets/images/profile-hendrix.png" alt="Hendrix profile" />
+              <span class="profile-pill">
+                <span class="status-dot status-dot--online" aria-hidden="true"></span>
+                <span class="profile-pill-name">Hendrix</span>
+              </span>
+            </a>
+
+            <a href="./browse.html?profile=laurie" class="profile-card profile-card--member" data-profile-id="laurie">
+              <img class="profile-avatar" src="./assets/images/profile-laurie.png" alt="Laurie profile" />
+              <span class="profile-pill">
+                <span class="status-dot status-dot--offline" aria-hidden="true"></span>
+                <span class="profile-pill-name">Laurie</span>
+              </span>
+            </a>
+
+            <a
+              href="./browse.html?profile=theo"
+              class="profile-card profile-card--member"
+              style="background: linear-gradient(180deg, #1b3a46 0%, #0d1d24 100%);"
+              data-profile-id="theo"
+            >
+              <img
+                class="profile-avatar"
+                src="./assets/images/profile-baby.png"
+                alt="Theo profile"
+                style="height: 32%; object-fit: cover; object-position: top center;"
+              />
+              <span class="profile-pill">
+                <span class="status-dot status-dot--offline" aria-hidden="true"></span>
+                <span class="profile-pill-name">Theo</span>
+              </span>
+            </a>
+
+            <a
+              href="./browse.html?profile=milo"
+              class="profile-card profile-card--member"
+              style="background: linear-gradient(180deg, #0d68e3 0%, #063880 100%);"
+              data-profile-id="milo"
+            >
+              <img
+                class="profile-avatar"
+                src="./assets/images/profile-hat.png"
+                alt="Milo profile"
+                style="height: 32%; object-fit: cover; object-position: top center;"
+              />
+              <span class="profile-pill">
+                <span class="status-dot status-dot--online" aria-hidden="true"></span>
+                <span class="profile-pill-name">Milo</span>
+              </span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Add / Edit Profile Bottom Sheet -->
+        <div
+          class="modal-backdrop"
+          id="profileModal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="profileModalTitle"
+        >
+          <div class="modal-sheet">
+            <div class="modal-handle" aria-hidden="true"></div>
+            <h2 class="modal-title" id="profileModalTitle">Add Profile</h2>
+
+            <form id="profileForm">
+              <label class="field-label" for="profileNameInput">Profile name</label>
+              <input
+                type="text"
+                id="profileNameInput"
+                class="text-input"
+                placeholder="e.g. Maya"
+                maxlength="18"
+                required
+              />
+
+              <span class="field-label">Choose avatar</span>
+              <div class="avatar-picker" id="avatarPicker">
+                <button type="button" class="avatar-choice is-selected" data-avatar="./assets/images/profile-stella.png">
+                  <img src="./assets/images/profile-stella.png" alt="Avatar 1" />
+                </button>
+                <button type="button" class="avatar-choice" data-avatar="./assets/images/profile-hendrix.png">
+                  <img src="./assets/images/profile-hendrix.png" alt="Avatar 2" />
+                </button>
+                <button type="button" class="avatar-choice" data-avatar="./assets/images/profile-laurie.png">
+                  <img src="./assets/images/profile-laurie.png" alt="Avatar 3" />
+                </button>
+                <button type="button" class="avatar-choice" data-avatar="./assets/images/tile-spongebob.png">
+                  <img src="./assets/images/tile-spongebob.png" alt="Avatar 4" />
+                </button>
+                <button type="button" class="avatar-choice" data-avatar="./assets/images/tile-daffy.png">
+                  <img src="./assets/images/tile-daffy.png" alt="Avatar 5" />
+                </button>
+              </div>
+
+              <div class="toggle-row">
+                <span>Show active green dot</span>
+                <button
+                  type="button"
+                  class="switch-btn is-on"
+                  id="onlineSwitch"
+                  role="switch"
+                  aria-checked="true"
+                  aria-label="Toggle active status dot"
+                >
+                  <span class="switch-knob"></span>
+                </button>
+              </div>
+
+              <div class="modal-actions">
+                <button type="button" class="btn-secondary" id="cancelModalBtn">Cancel</button>
+                <button type="submit" class="btn-primary" id="saveProfileBtn">Save</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script defer src="./js/storage.js"></script>
+    <script defer src="./js/url-state.js"></script>
+    <script defer src="./app.js"></script>
+  </body>
+</html>
