@@ -169,32 +169,57 @@
     writeJson(key, Array.from(savedSet));
   }
 
+  function compactSeasonDownloads(seasonDownloads) {
+    if (!seasonDownloads || typeof seasonDownloads !== 'object') return undefined;
+    var out = {};
+    Object.keys(seasonDownloads).forEach(function (sKey) {
+      var list = seasonDownloads[sKey];
+      if (!Array.isArray(list)) return;
+      out[sKey] = list.slice(0, 36).map(function (dl) {
+        return {
+          label: dl.label || '',
+          quality: dl.quality || '',
+          format: dl.format || '',
+          streamUrl: dl.streamUrl || dl.watch_url || dl.url || '',
+          url: dl.url || '',
+          size_bytes: dl.size_bytes || 0,
+          size: dl.size || '',
+          size_human: dl.size_human || '',
+        };
+      });
+    });
+    return out;
+  }
+
   function cacheTitleSnapshot(item) {
     if (!item || !item.id) return;
     var cache = readJson(STORAGE_TITLE_CACHE, {});
     if (!cache || typeof cache !== 'object') cache = {};
+    var prev = cache[item.id] || {};
+    var compactedSeasons = compactSeasonDownloads(item._seasonDownloads) || prev._seasonDownloads;
     cache[item.id] = {
       id: item.id,
-      cleanTitle: item.cleanTitle,
-      displayTitle: item.displayTitle,
-      kicker: item.kicker,
-      poster: item.poster,
-      bg: item.bg,
-      url: item.url,
-      year: item.year,
-      mediaType: item.mediaType,
-      seasonNumber: item.seasonNumber,
-      availableSeasons: item.availableSeasons,
-      seasonUrls: item.seasonUrls,
-      altUrls: item.altUrls,
-      sourcesList: item.sourcesList,
-      seasonInfo: item.seasonInfo,
-      category: item.category,
-      genres: item.genres,
-      synopsis: item.synopsis,
-      match: item.match,
-      rating: item.rating,
-      seasonsLabel: item.seasonsLabel,
+      cleanTitle: item.cleanTitle || prev.cleanTitle,
+      displayTitle: item.displayTitle || prev.displayTitle,
+      kicker: item.kicker || prev.kicker,
+      poster: item.poster || prev.poster,
+      bg: item.bg || prev.bg,
+      url: item.url || prev.url,
+      year: item.year || prev.year,
+      mediaType: item.mediaType || prev.mediaType,
+      seasonNumber: item.seasonNumber || prev.seasonNumber,
+      availableSeasons: item.availableSeasons || prev.availableSeasons,
+      seasonUrls: item.seasonUrls || prev.seasonUrls,
+      altUrls: item.altUrls || prev.altUrls,
+      sourcesList: item.sourcesList || prev.sourcesList,
+      seasonInfo: item.seasonInfo || prev.seasonInfo,
+      category: item.category || prev.category,
+      genres: item.genres || prev.genres,
+      synopsis: item.synopsis || prev.synopsis,
+      match: item.match || prev.match,
+      rating: item.rating || prev.rating,
+      seasonsLabel: item.seasonsLabel || prev.seasonsLabel,
+      _seasonDownloads: compactedSeasons,
     };
     var keys = Object.keys(cache);
     if (keys.length > 60) {
@@ -207,6 +232,39 @@
     if (!id) return null;
     var cache = readJson(STORAGE_TITLE_CACHE, {});
     return cache && cache[id] ? cache[id] : null;
+  }
+
+  function normalizeUrlPath(raw) {
+    if (!raw || typeof raw !== 'string') return '';
+    try {
+      var u = new URL(raw, 'https://placeholder.local');
+      return (u.pathname + u.search).replace(/\/+$/, '').toLowerCase();
+    } catch (_) {
+      return raw.trim().toLowerCase();
+    }
+  }
+
+  function lookupCachedTitleByUrl(url) {
+    var target = normalizeUrlPath(url);
+    if (!target) return null;
+    var cache = readJson(STORAGE_TITLE_CACHE, {});
+    if (!cache || typeof cache !== 'object') return null;
+    var list = Object.values(cache);
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i];
+      if (!it) continue;
+      if (normalizeUrlPath(it.url) === target) return it;
+      if (it.seasonUrls && typeof it.seasonUrls === 'object') {
+        var sKeys = Object.keys(it.seasonUrls);
+        for (var j = 0; j < sKeys.length; j++) {
+          var entries = it.seasonUrls[sKeys[j]] || [];
+          for (var k = 0; k < entries.length; k++) {
+            if (normalizeUrlPath(entries[k] && entries[k].url) === target) return it;
+          }
+        }
+      }
+    }
+    return null;
   }
 
   function recordWatchProgress(profileKey, item, opts) {
@@ -278,5 +336,6 @@
     persistSavedSet: persistSavedSet,
     cacheTitleSnapshot: cacheTitleSnapshot,
     lookupCachedTitle: lookupCachedTitle,
+    lookupCachedTitleByUrl: lookupCachedTitleByUrl,
   };
 })(window);

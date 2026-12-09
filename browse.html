@@ -28,6 +28,9 @@
       href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="./public/icon.svg" />
+    <link rel="apple-touch-icon" href="./public/apple-touch-icon.png" />
     <link rel="stylesheet" href="./browse.css" />
   </head>
   <body>
@@ -543,7 +546,15 @@
     <script defer src="./js/storage.js"></script>
     <script defer src="./js/url-state.js"></script>
     <script defer src="./js/api.js"></script>
+    <script defer src="./js/indexeddb.js"></script>
     <script defer src="./js/opfs.js"></script>
     <script defer src="./browse.js"></script>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('./sw.js').catch(function () {});
+        });
+      }
+    </script>
   </body>
 </html>

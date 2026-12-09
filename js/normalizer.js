@@ -114,7 +114,7 @@
    * Always returns a concrete size label so the user is never surprised.
    */
   function resolveDownloadSizeInfo(dl, item, opfsRec, probedBytes) {
-    if (opfsRec && opfsRec.totalBytes > 4096 && opfsRec.mode === 'opfs-video') {
+    if (opfsRec && opfsRec.totalBytes > 4096 && (opfsRec.mode === 'opfs-video' || opfsRec.mode === 'idb-video')) {
       return {
         bytes: opfsRec.totalBytes,
         label: formatBytes(opfsRec.totalBytes),
@@ -323,7 +323,10 @@
       .replace(/[^a-z0-9]+/g, '')
       .trim();
 
-    var poster = (raw && raw.poster) || './assets/images/witcher-bg.png';
+    var poster = (raw && raw.poster) || './public/assets/images/witcher-bg.png';
+    if (poster.indexOf('./assets/') === 0) {
+      poster = './public/assets/' + poster.slice('./assets/'.length);
+    }
     var isTmdb = poster.indexOf('image.tmdb.org') !== -1;
     var itemUrl = (raw && raw.url) || (slug ? '/api/URL/' + slug + '?source=' + source : '');
     var resolvedSeason = seasonNumber || (isSeries ? 1 : null);

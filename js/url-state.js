@@ -52,6 +52,7 @@
       }
       if (state.season && state.season > 1) params.set('season', String(state.season));
       if (state.ep && state.ep > 0) params.set('ep', String(state.ep));
+      if (state.epKey) params.set('epKey', String(state.epKey));
       if (state.pct && state.pct > 0) params.set('pct', String(state.pct));
     }
 
@@ -73,6 +74,8 @@
     }
     if (state.season) params.set('season', String(state.season));
     if (state.ep !== undefined) params.set('ep', String(state.ep));
+    if (state.epKey) params.set('epKey', String(state.epKey));
+    if (state.episodeNumber) params.set('epNum', String(state.episodeNumber));
     if (state.pct !== undefined && state.pct !== null) params.set('pct', String(state.pct));
     if (state.streamUrl) params.set('stream', state.streamUrl);
     return './play.html?' + params.toString();
@@ -89,6 +92,7 @@
     if (state.mposter) params.set('mposter', state.mposter);
     if (state.season && state.season > 1) params.set('season', String(state.season));
     if (state.ep && state.ep > 0) params.set('ep', String(state.ep));
+    if (state.epKey) params.set('epKey', String(state.epKey));
     if (state.pct && state.pct > 0) params.set('pct', String(state.pct));
     var qs = params.toString();
     return qs ? './browse.html?' + qs : './browse.html';
@@ -125,6 +129,13 @@
         };
 
     var pctRaw = p.get('pct');
+    var mposter = p.get('mposter') || './public/assets/images/witcher-bg.png';
+    if (mposter.indexOf('./assets/') === 0) {
+      mposter = './public/assets/' + mposter.slice('./assets/'.length);
+    }
+    var seasonRaw = p.get('season');
+    var epRaw = p.get('ep');
+    var epNumRaw = p.get('epNum');
     return {
       profile: p.get('profile') || '',
       tab: p.get('tab') === 'movies' ? 'movies' : 'tv',
@@ -141,10 +152,14 @@
       name: p.get('name') || '',
       myear: Number(p.get('myear') || '2026') || 2026,
       mtype: p.get('mtype') === 'series' ? 'series' : 'movie',
-      mposter: p.get('mposter') || './assets/images/witcher-bg.png',
+      mposter: mposter,
       mbg: p.get('mbg') || '',
-      season: Number(p.get('season') || '1') || 1,
-      ep: Number(p.get('ep') || '0') || 0,
+      season: Number(seasonRaw || '1') || 1,
+      hasSeasonParam: seasonRaw !== null,
+      ep: Number(epRaw || '0') || 0,
+      hasEpParam: epRaw !== null,
+      epKey: p.get('epKey') || '',
+      epNum: Number(epNumRaw || '0') || 0,
       stream: p.get('stream') || '',
       pct: pctRaw !== null ? clamp(pctRaw) : null,
     };
