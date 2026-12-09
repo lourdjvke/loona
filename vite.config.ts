@@ -2,12 +2,47 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+function rewritePublicAssetPaths(value: string): string {
+  return value
+    .replaceAll('./public/assets/', './assets/')
+    .replaceAll('/public/assets/', '/assets/');
+}
+
+function rewriteBuiltAssetReferences(directory: string): void {
+  if (!fs.existsSync(directory)) return;
+
+  for (const entry of fs.readdirSync(directory, {withFileTypes: true})) {
+    const entryPath = path.join(directory, entry.name);
+
+    if (entry.isDirectory()) {
+      rewriteBuiltAssetReferences(entryPath);
+      continue;
+    }
+
+    if (!/\\.(html|js|css|json|svg|webmanifest)$/i.test(entry.name)) continue;
+
+    const source = fs.readFileSync(entryPath, 'utf8');
+    const rewritten = rewritePublicAssetPaths(source);
+    if (rewritten !== source) {
+      fs.writeFileSync(entryPath, rewritten, 'utf8');
+    }
+  }
+}
+
 export default defineConfig(() => {
   return {
     base: './',
     plugins: [
       {
-        name: 'copy-static-vanilla-scripts',
+        name: 'fix-public-assets-url-prefix',
+        configureServer(server) {
+          server.middlewares.use((req, _res, next) => {
+            if (req.url?.startsWith('/public/assets/')) {
+              req.url = req.url.replace('/public/assets/', '/assets/');
+            }
+            next();
+          });
+        },
         apply: 'build',
         closeBundle(error?: Error): void {
           if (error) {
@@ -29,6 +64,10 @@ export default defineConfig(() => {
               fs.copyFileSync(srcFile, destFile);
             }
           }
+
+          // Vite serves files from public/ at the site root, without the
+          // "public" segment. Normalize references in every emitted page/script.
+          rewriteBuiltAssetReferences(distDir);
         },
       },
     ],
