@@ -19,7 +19,7 @@ function rewriteBuiltAssetReferences(directory: string): void {
       continue;
     }
 
-    if (!/\\.(html|js|css|json|svg|webmanifest)$/i.test(entry.name)) continue;
+    if (!/\.(html|js|css|json|svg|webmanifest)$/i.test(entry.name)) continue;
 
     const source = fs.readFileSync(entryPath, 'utf8');
     const rewritten = rewritePublicAssetPaths(source);
