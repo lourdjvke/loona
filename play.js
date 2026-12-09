@@ -13,6 +13,7 @@
   var UrlState = SF.UrlState;
   var Api = SF.Api;
   var OPFS = SF.OPFS;
+  var Loader = SF.Loader;
 
   var escapeHtml = Normalizer.escapeHtml;
   var decodeEntities = Normalizer.decodeEntities;
@@ -88,6 +89,7 @@
   };
 
   /* DOM References */
+  var phoneShell = document.querySelector('.phone-shell');
   var cinemaPlayer = document.getElementById('cinemaPlayer');
   var playPosterBackdrop = document.getElementById('playPosterBackdrop');
   var playVideo = document.getElementById('playVideo');
@@ -567,6 +569,7 @@
       episodeNumber: (spec && spec.episodeNumber) || currentEpNum || undefined,
       pct: pctClean,
       streamUrl: playbackState.activeStreamUrl,
+      sheet: parsed.sheet || '',
     }).replace('./play.html?', '');
     UrlState.applyQueryString(nextQs, false);
   }
@@ -638,115 +641,139 @@
   }
 
   async function loadStreamIntoVideo(streamUrl) {
-    var specs = buildSpecs(currentItem, cachedDownloads);
-    var spec = getActiveSpec();
-    if (spec) {
-      currentEpKey = spec.epKey;
-      currentEpNum = spec.episodeNumber;
-      currentEpIndex = spec.episodeIndex;
+    if (Loader && cinemaPlayer) Loader.show(cinemaPlayer, 'playerSettleLoader');
+    var playerLoaderDismissed = false;
+    var safetyPlayerTimer = null;
+    function dismissPlayerLoader() {
+      if (playerLoaderDismissed) return;
+      playerLoaderDismissed = true;
+      if (safetyPlayerTimer) {
+        window.clearTimeout(safetyPlayerTimer);
+        safetyPlayerTimer = null;
+      }
+      if (Loader && cinemaPlayer) Loader.hide(cinemaPlayer, 'playerSettleLoader');
     }
+    safetyPlayerTimer = window.setTimeout(dismissPlayerLoader, 1100);
 
-    if (playHeaderEp) {
-      playHeaderEp.textContent =
-        currentItem.cleanTitle +
-        (currentItem.mediaType === 'series'
-          ? '  •  ' + spec.shortCode + ' "' + spec.title + '"'
-          : '');
-    }
-    if (playNextEpBtn) {
-      var specArrayIdx = specs.indexOf(spec);
-      playNextEpBtn.hidden = specArrayIdx < 0 || specArrayIdx >= specs.length - 1;
-    }
+    try {
+      var specs = buildSpecs(currentItem, cachedDownloads);
+      var spec = getActiveSpec();
+      if (spec) {
+        currentEpKey = spec.epKey;
+        currentEpNum = spec.episodeNumber;
+        currentEpIndex = spec.episodeIndex;
+      }
 
-    if (playbackState.activeBlobUrl) {
-      try {
-        URL.revokeObjectURL(playbackState.activeBlobUrl);
-      } catch (_) {}
-      playbackState.activeBlobUrl = null;
-    }
+      if (playHeaderEp) {
+        playHeaderEp.textContent =
+          currentItem.cleanTitle +
+          (currentItem.mediaType === 'series'
+            ? '  •  ' + spec.shortCode + ' "' + spec.title + '"'
+            : '');
+      }
+      if (playNextEpBtn) {
+        var specArrayIdx = specs.indexOf(spec);
+        playNextEpBtn.hidden = specArrayIdx < 0 || specArrayIdx >= specs.length - 1;
+      }
 
-    var opfsBlob = await OPFS.getPlayableBlobUrl(currentItem, spec.epKey, {
-      item: currentItem,
-      epKey: currentEpKey || spec.epKey,
-      season: spec.season,
-      episodeNumber: spec.episodeNumber,
-      episodeIndex: spec.episodeIndex,
-      streamUrl: streamUrl || spec.streamUrl || '',
-    });
+      if (playbackState.activeBlobUrl) {
+        try {
+          URL.revokeObjectURL(playbackState.activeBlobUrl);
+        } catch (_) {}
+        playbackState.activeBlobUrl = null;
+      }
 
-    var remoteOrLocalUrl = streamUrl || spec.streamUrl || '';
-    var isLocalPrecachedAsset =
-      remoteOrLocalUrl.indexOf('./') === 0 ||
-      (remoteOrLocalUrl.indexOf('/') === 0 && remoteOrLocalUrl.indexOf('/api') !== 0);
-    var isOfflineNow = Boolean(navigator.onLine === false);
+      var opfsBlob = await OPFS.getPlayableBlobUrl(currentItem, spec.epKey, {
+        item: currentItem,
+        epKey: currentEpKey || spec.epKey,
+        season: spec.season,
+        episodeNumber: spec.episodeNumber,
+        episodeIndex: spec.episodeIndex,
+        streamUrl: streamUrl || spec.streamUrl || '',
+      });
 
-    var resolvedSrc = '';
-    if (opfsBlob) {
-      resolvedSrc = opfsBlob;
-      playbackState.activeBlobUrl = opfsBlob;
-      showToast('Playing offline copy from OPFS');
-    } else if (isOfflineNow && !isLocalPrecachedAsset) {
-      resolvedSrc = '';
-      showToast('Offline • Download this episode while online to watch');
-    } else {
-      resolvedSrc = remoteOrLocalUrl;
-    }
+      var remoteOrLocalUrl = streamUrl || spec.streamUrl || '';
+      var isLocalPrecachedAsset =
+        remoteOrLocalUrl.indexOf('./') === 0 ||
+        (remoteOrLocalUrl.indexOf('/') === 0 && remoteOrLocalUrl.indexOf('/api') !== 0);
+      var isOfflineNow = Boolean(navigator.onLine === false);
 
-    playbackState.activeStreamUrl = remoteOrLocalUrl;
-    playbackState.isNativeVideoActive = false;
+      var resolvedSrc = '';
+      if (opfsBlob) {
+        resolvedSrc = opfsBlob;
+        playbackState.activeBlobUrl = opfsBlob;
+        showToast('Playing offline copy from OPFS');
+      } else if (isOfflineNow && !isLocalPrecachedAsset) {
+        resolvedSrc = '';
+        showToast('Offline • Download this episode while online to watch');
+      } else {
+        resolvedSrc = remoteOrLocalUrl;
+      }
 
-    if (!playVideo) return;
-    applyFitMode(playbackState.fitIndex);
+      playbackState.activeStreamUrl = remoteOrLocalUrl;
+      playbackState.isNativeVideoActive = false;
 
-    if (activeLoadedMetaHandler) {
-      playVideo.removeEventListener('loadedmetadata', activeLoadedMetaHandler);
-      activeLoadedMetaHandler = null;
-    }
-    if (activeVideoErrorHandler) {
-      playVideo.removeEventListener('error', activeVideoErrorHandler);
-      activeVideoErrorHandler = null;
-    }
+      if (!playVideo) {
+        dismissPlayerLoader();
+        return;
+      }
+      applyFitMode(playbackState.fitIndex);
 
-    if (!resolvedSrc) {
-      playVideo.removeAttribute('src');
-      playVideo.load();
-      playbackState.isPlaying = !isOfflineNow;
+      if (activeLoadedMetaHandler) {
+        playVideo.removeEventListener('loadedmetadata', activeLoadedMetaHandler);
+        activeLoadedMetaHandler = null;
+      }
+      if (activeVideoErrorHandler) {
+        playVideo.removeEventListener('error', activeVideoErrorHandler);
+        activeVideoErrorHandler = null;
+      }
+
+      if (!resolvedSrc) {
+        playVideo.removeAttribute('src');
+        playVideo.load();
+        playbackState.isPlaying = !isOfflineNow;
+        startFallbackClock();
+        renderTimelineUI();
+        showControlsAndScheduleHide();
+        window.setTimeout(dismissPlayerLoader, 120);
+        return;
+      }
+
+      playVideo.src = resolvedSrc;
+      playVideo.playbackRate = playbackState.speed;
+
+      var appliedResume = false;
+      activeLoadedMetaHandler = function () {
+        if (appliedResume) return;
+        appliedResume = true;
+        if (isFinite(playVideo.duration) && playVideo.duration > 5) {
+          playbackState.durationSec = Math.round(playVideo.duration);
+          playbackState.isNativeVideoActive = true;
+          if (playbackState.percent > 0 && playbackState.percent < 99) {
+            playVideo.currentTime = (playbackState.percent / 100) * playVideo.duration;
+          }
+        }
+        playVideo.play().catch(function () {});
+        renderTimelineUI();
+        dismissPlayerLoader();
+      };
+
+      activeVideoErrorHandler = function () {
+        playbackState.isNativeVideoActive = false;
+        playbackState.isPlaying = navigator.onLine !== false;
+        startFallbackClock();
+        dismissPlayerLoader();
+      };
+
+      playVideo.addEventListener('loadedmetadata', activeLoadedMetaHandler, {once: true});
+      playVideo.addEventListener('error', activeVideoErrorHandler, {once: true});
+
       startFallbackClock();
       renderTimelineUI();
       showControlsAndScheduleHide();
-      return;
+    } catch (_) {
+      dismissPlayerLoader();
     }
-
-    playVideo.src = resolvedSrc;
-    playVideo.playbackRate = playbackState.speed;
-
-    var appliedResume = false;
-    activeLoadedMetaHandler = function () {
-      if (appliedResume) return;
-      appliedResume = true;
-      if (isFinite(playVideo.duration) && playVideo.duration > 5) {
-        playbackState.durationSec = Math.round(playVideo.duration);
-        playbackState.isNativeVideoActive = true;
-        if (playbackState.percent > 0 && playbackState.percent < 99) {
-          playVideo.currentTime = (playbackState.percent / 100) * playVideo.duration;
-        }
-      }
-      playVideo.play().catch(function () {});
-      renderTimelineUI();
-    };
-
-    activeVideoErrorHandler = function () {
-      playbackState.isNativeVideoActive = false;
-      playbackState.isPlaying = navigator.onLine !== false;
-      startFallbackClock();
-    };
-
-    playVideo.addEventListener('loadedmetadata', activeLoadedMetaHandler, {once: true});
-    playVideo.addEventListener('error', activeVideoErrorHandler, {once: true});
-
-    startFallbackClock();
-    renderTimelineUI();
-    showControlsAndScheduleHide();
   }
 
   function updateDownloadButtonUI() {
@@ -774,6 +801,9 @@
     } else if (rec.status === 'downloading') {
       playDownloadLabel.textContent =
         'Downloading • ' + Math.round(rec.percent || 0) + '%';
+    } else if (rec.status === 'waiting') {
+      playDownloadLabel.textContent =
+        'Waiting network • ' + Math.round(rec.percent || 0) + '%';
     } else if (rec.status === 'paused') {
       playDownloadLabel.textContent =
         'Resume ' + (currentItem.mediaType === 'movie' ? 'Movie' : spec.shortCode) + ' • ' + Math.round(rec.percent || 0) + '%';
@@ -867,7 +897,7 @@
     if (rec && rec.status === 'completed') {
       return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
     }
-    if (rec && (rec.status === 'downloading' || rec.status === 'paused')) {
+    if (rec && (rec.status === 'downloading' || rec.status === 'paused' || rec.status === 'waiting')) {
       return '<span class="ep-dl-pct">' + Math.round(rec.percent || 0) + '%</span>';
     }
     if (rec && rec.status === 'queued') {
@@ -1001,7 +1031,7 @@
         'ep-dl-btn' +
         (opfsRec && opfsRec.status === 'completed' && opfsRec.mode !== 'opfs-package'
           ? ' is-done'
-          : opfsRec && (opfsRec.status === 'downloading' || opfsRec.status === 'paused')
+          : opfsRec && (opfsRec.status === 'downloading' || opfsRec.status === 'paused' || opfsRec.status === 'waiting')
             ? ' is-active'
             : '');
       dlBtn.setAttribute('aria-label', 'Download ' + spec.title);
@@ -1360,6 +1390,7 @@
       var activeSpec = getActiveSpec();
       window.location.href = UrlState.buildBackToBrowseUrl({
         profileId: activeProfileId,
+        sheet: parsed.sheet || '',
         title: currentItem.id,
         url: currentItem.url,
         name: currentItem.cleanTitle,
@@ -1460,88 +1491,104 @@
   /* Hydration & Initialization */
   async function initWatchPage() {
     UrlState.syncThemeColorMeta('#060606');
+    if (Loader && phoneShell) Loader.show(phoneShell, 'playShellLoader');
+    try {
+      // Await OPFS disk reconciliation BEFORE checking for offline blobs or building episode specs
+      await OPFS.init(function () {
+        updateDownloadButtonUI();
+        renderEpisodeRows();
+      });
 
-    // Await OPFS disk reconciliation BEFORE checking for offline blobs or building episode specs
-    await OPFS.init(function () {
-      updateDownloadButtonUI();
-      renderEpisodeRows();
-    });
+      // Enrich currentItem from OPFS store when navigated directly offline by URL/showId
+      var opfsMatched = OPFS.findShow
+        ? OPFS.findShow({
+            id: parsed.title || currentItem.id,
+            url: parsed.url || currentItem.url,
+            cleanTitle: parsed.name || currentItem.cleanTitle,
+            streamUrl: parsed.stream || playbackState.activeStreamUrl,
+          })
+        : null;
 
-    // Enrich currentItem from OPFS store when navigated directly offline by URL/showId
-    var opfsMatched = OPFS.findShow
-      ? OPFS.findShow({
-          id: parsed.title || currentItem.id,
-          url: parsed.url || currentItem.url,
-          cleanTitle: parsed.name || currentItem.cleanTitle,
-          streamUrl: parsed.stream || playbackState.activeStreamUrl,
-        })
-      : null;
-
-    if (opfsMatched) {
-      if (!DEFAULT_SEEDS[currentItem.id] && !Storage.lookupCachedTitle(currentItem.id)) {
-        currentItem.id = opfsMatched.showId;
-        currentItem.cleanTitle = opfsMatched.title || currentItem.cleanTitle;
-        currentItem.displayTitle = String(currentItem.cleanTitle).toUpperCase();
-        currentItem.mediaType = opfsMatched.mediaType || currentItem.mediaType;
-        currentItem.kicker = currentItem.mediaType === 'series' ? 'SERIES' : 'FILM';
-        currentItem.poster = opfsMatched.poster || currentItem.poster;
-        currentItem.bg = opfsMatched.bg || currentItem.bg;
-        currentItem.year = opfsMatched.year || currentItem.year;
-        currentItem.url = opfsMatched.url || currentItem.url;
-      }
-      if (!currentItem.synopsis && opfsMatched.synopsis) currentItem.synopsis = opfsMatched.synopsis;
-      if (!currentItem.genres && opfsMatched.genres) currentItem.genres = opfsMatched.genres;
-      if (!currentItem.availableSeasons && opfsMatched.availableSeasons) {
-        currentItem.availableSeasons = opfsMatched.availableSeasons;
-      }
-      if (!currentItem.seasonsLabel && opfsMatched.seasonsLabel) {
-        currentItem.seasonsLabel = opfsMatched.seasonsLabel;
-      }
-
-      if (!parsed.hasSeasonParam && currentItem.mediaType === 'series' && navigator.onLine === false) {
-        var opfsEps = OPFS.getShowEpisodes(opfsMatched);
-        if (opfsEps.length > 0 && !opfsEps[0].isMovie) {
-          currentSeason = opfsEps[0].season || currentSeason;
+      if (opfsMatched) {
+        if (!DEFAULT_SEEDS[currentItem.id] && !Storage.lookupCachedTitle(currentItem.id)) {
+          currentItem.id = opfsMatched.showId;
+          currentItem.cleanTitle = opfsMatched.title || currentItem.cleanTitle;
+          currentItem.displayTitle = String(currentItem.cleanTitle).toUpperCase();
+          currentItem.mediaType = opfsMatched.mediaType || currentItem.mediaType;
+          currentItem.kicker = currentItem.mediaType === 'series' ? 'SERIES' : 'FILM';
+          currentItem.poster = opfsMatched.poster || currentItem.poster;
+          currentItem.bg = opfsMatched.bg || currentItem.bg;
+          currentItem.year = opfsMatched.year || currentItem.year;
+          currentItem.url = opfsMatched.url || currentItem.url;
         }
-      }
-    }
-
-    if (currentItem._seasonDownloads && currentItem._seasonDownloads[currentSeason]) {
-      cachedDownloads = currentItem._seasonDownloads[currentSeason];
-    }
-
-    renderDetailsBody();
-    await loadStreamIntoVideo(playbackState.activeStreamUrl);
-
-    if (currentItem.url && !currentItem.seasons) {
-      var det = null;
-      try {
-        det = await Api.fetchItemDetails(currentItem, currentSeason);
-      } catch (_) {}
-      if (det) {
-        if (det.synopsis) currentItem.synopsis = decodeEntities(det.synopsis);
-        if (det.poster && currentItem.poster.indexOf('image.tmdb.org') === -1) {
-          currentItem.poster = det.poster;
+        if (!currentItem.synopsis && opfsMatched.synopsis) currentItem.synopsis = opfsMatched.synopsis;
+        if (!currentItem.genres && opfsMatched.genres) currentItem.genres = opfsMatched.genres;
+        if (!currentItem.rating && opfsMatched.rating) currentItem.rating = opfsMatched.rating;
+        if (!currentItem.match && opfsMatched.match) currentItem.match = opfsMatched.match;
+        if (!currentItem.availableSeasons && opfsMatched.availableSeasons) {
+          currentItem.availableSeasons = opfsMatched.availableSeasons;
         }
-        if (playSeasons && currentItem.seasonsLabel) {
-          playSeasons.textContent = currentItem.seasonsLabel;
+        if (!currentItem.seasonsLabel && opfsMatched.seasonsLabel) {
+          currentItem.seasonsLabel = opfsMatched.seasonsLabel;
         }
-        if (det.downloads && det.downloads.length > 0) {
-          cachedDownloads = det.downloads;
-          currentItem._seasonDownloads = currentItem._seasonDownloads || {};
-          currentItem._seasonDownloads[currentSeason] = cachedDownloads;
+        if (!currentItem.seasonUrls && opfsMatched.seasonUrls) {
+          currentItem.seasonUrls = opfsMatched.seasonUrls;
         }
-        Storage.cacheTitleSnapshot(currentItem);
-        renderDetailsBody();
-        if (!playbackState.activeBlobUrl && !playbackState.activeStreamUrl && navigator.onLine !== false) {
-          var firstSpec = getActiveSpec();
-          if (firstSpec && firstSpec.streamUrl) {
-            await loadStreamIntoVideo(firstSpec.streamUrl);
+        if (opfsMatched._seasonDownloads) {
+          currentItem._seasonDownloads = Object.assign({}, opfsMatched._seasonDownloads, currentItem._seasonDownloads || {});
+        }
+
+        if (!parsed.hasSeasonParam && currentItem.mediaType === 'series' && navigator.onLine === false) {
+          var opfsEps = OPFS.getShowEpisodes(opfsMatched);
+          if (opfsEps.length > 0 && !opfsEps[0].isMovie) {
+            currentSeason = opfsEps[0].season || currentSeason;
           }
         }
       }
+
+      if (currentItem._seasonDownloads && currentItem._seasonDownloads[currentSeason]) {
+        cachedDownloads = currentItem._seasonDownloads[currentSeason];
+      }
+
+      renderDetailsBody();
+      await loadStreamIntoVideo(playbackState.activeStreamUrl);
+
+      // Dismiss outer shell settle blur immediately once local OPFS/metadata & stream init complete
+      if (Loader && phoneShell) Loader.hide(phoneShell, 'playShellLoader');
+
+      if (currentItem.url && !currentItem.seasons && navigator.onLine !== false) {
+        var det = null;
+        try {
+          det = await Api.fetchItemDetails(currentItem, currentSeason);
+        } catch (_) {}
+        if (det) {
+          if (det.synopsis) currentItem.synopsis = decodeEntities(det.synopsis);
+          if (det.poster && currentItem.poster.indexOf('image.tmdb.org') === -1) {
+            currentItem.poster = det.poster;
+          }
+          if (playSeasons && currentItem.seasonsLabel) {
+            playSeasons.textContent = currentItem.seasonsLabel;
+          }
+          if (det.downloads && det.downloads.length > 0) {
+            cachedDownloads = det.downloads;
+            currentItem._seasonDownloads = currentItem._seasonDownloads || {};
+            currentItem._seasonDownloads[currentSeason] = cachedDownloads;
+          }
+          Storage.cacheTitleSnapshot(currentItem);
+          if (OPFS.updateShowMetadata) OPFS.updateShowMetadata(currentItem);
+          renderDetailsBody();
+          if (!playbackState.activeBlobUrl && !playbackState.activeStreamUrl && navigator.onLine !== false) {
+            var firstSpec = getActiveSpec();
+            if (firstSpec && firstSpec.streamUrl) {
+              await loadStreamIntoVideo(firstSpec.streamUrl);
+            }
+          }
+        }
+      }
+      persistProgress();
+    } finally {
+      if (Loader && phoneShell) Loader.hide(phoneShell, 'playShellLoader', true);
     }
-    persistProgress();
   }
 
   initWatchPage();

@@ -108,6 +108,132 @@ a {
   outline-offset: 2px;
 }
 
+/* Glassmorphic Translucent-Blur Loader + 1em Multi-Color Peeling Circle (Zero Pulse) */
+.glass-settle-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(6, 6, 8, 0.14);
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  font-size: 26px;
+  transition:
+    opacity 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    backdrop-filter 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    -webkit-backdrop-filter 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 280ms;
+}
+
+.glass-settle-loader.is-active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.glass-settle-loader.is-settled {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
+}
+
+.peel-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  height: 1em;
+  flex-shrink: 0;
+}
+
+.peel-circle svg {
+  width: 1em;
+  height: 1em;
+  display: block;
+  transform-origin: center;
+  animation: peelSpin 1.15s linear infinite;
+}
+
+.peel-track {
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 2.3;
+}
+
+.peel-arc {
+  stroke: #ff2e4c;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 12 60;
+  stroke-dashoffset: 0;
+  animation:
+    peelSweep 1.35s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite,
+    peelSpectrum 2.6s linear infinite;
+}
+
+@keyframes peelSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes peelSweep {
+  0% {
+    stroke-dasharray: 4 60;
+    stroke-dashoffset: 0;
+  }
+  48% {
+    stroke-dasharray: 44 60;
+    stroke-dashoffset: -12;
+  }
+  100% {
+    stroke-dasharray: 4 60;
+    stroke-dashoffset: -59.7;
+  }
+}
+
+@keyframes peelSpectrum {
+  0% {
+    stroke: #ff2e4c;
+  }
+  18% {
+    stroke: #ff9e00;
+  }
+  36% {
+    stroke: #ffe600;
+  }
+  54% {
+    stroke: #00f59b;
+  }
+  72% {
+    stroke: #00d9ff;
+  }
+  88% {
+    stroke: #9d5cff;
+  }
+  100% {
+    stroke: #ff2e4c;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .peel-circle svg,
+  .peel-arc {
+    animation-duration: 3s;
+  }
+}
+
 /* ==========================================================================
    SCREEN 1: ONBOARDING / WELCOME (index.html)
    ========================================================================== */

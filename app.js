@@ -7,6 +7,7 @@
 
   var Storage = window.StreamFlix.Storage;
   var UrlState = window.StreamFlix.UrlState;
+  var Loader = window.StreamFlix.Loader;
 
   /* ========================================================================
      PAGE 1: ONBOARDING (index.html)
@@ -95,6 +96,11 @@
 
     if (currentSlide !== 0) {
       applySlide(currentSlide, false);
+    }
+
+    var onboardingShell = document.querySelector('.phone-shell');
+    if (Loader && onboardingShell && UrlState.getSearchParams().get('slide')) {
+      Loader.settle(onboardingShell, Promise.resolve(), 'onboardingSettleLoader', 160);
     }
 
     dots.forEach(function (dot) {
@@ -301,6 +307,8 @@
           }
 
           Storage.setActiveProfileId(profile.id);
+          var profilesShell = document.querySelector('.phone-shell');
+          if (Loader && profilesShell) Loader.show(profilesShell, 'profilesSettleLoader');
         });
 
         card.appendChild(img);
@@ -384,6 +392,10 @@
     }
 
     renderProfiles();
+    var profilesShell = document.querySelector('.phone-shell');
+    if (Loader && profilesShell && isEditMode) {
+      Loader.settle(profilesShell, Promise.resolve(), 'profilesSettleLoader', 160);
+    }
   }
 
   /* ========================================================================

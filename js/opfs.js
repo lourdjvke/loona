@@ -1,8 +1,12 @@
 /**
- * Pure Vanilla JS Helper: Resumable OPFS Download Manager & Offline Storage
- * Stores downloads inside the browser Origin Private File System (OPFS),
- * batches series episodes continuously, resumes interrupted downloads cleanly,
- * and resolves offline files by showId, URL, season, episode, or epKey.
+ * Pure Vanilla JS Helper: Resumable Persistent OPFS Download Manager & Offline Storage
+ * - Requests persistent browser storage (navigator.storage.persist)
+ * - Flushes streamed chunks incrementally (512 KB segments + unload commit) so reloads/page
+ *   transitions never lose already-downloaded bytes
+ * - Continues strictly from exact committed byte offset via Range: bytes=<offset>-
+ *   (and fast-skips already-stored bytes if an upstream returns 200 instead of 206)
+ * - Auto-continues all unpaused downloads seamlessly across index, profiles, browse, and play pages
+ * - Persists rich show metadata & season episode lists inside opfs_manifest.json for offline browsing
  */
 (function (root) {
   'use strict';
@@ -12,9 +16,11 @@
   var MANIFEST_FILE = 'opfs_manifest.json';
   var OPFS_DIR_NAME = 'streamflix_offline';
   var SAMPLE_OFFLINE_VIDEO = './public/assets/videos/offline-sample.mp4';
+  var SEGMENT_FLUSH_BYTES = 512 * 1024;
 
-  var db = {}; // { [showId]: { showId, title, poster, bg, mediaType, year, url, expanded, episodes: { [epKey]: rec } } }
+  var db = {}; // { [showId]: { showId, title, poster, bg, mediaType, year, url, expanded, ..., episodes: { [epKey]: rec } } }
   var activeControllers = new Map(); // key: showId + '::' + epKey -> AbortController
+  var activeFlushPromises = new Map();
   var activeQueue = [];
   var isProcessing = false;
   var listeners = [];
@@ -22,6 +28,24 @@
   var persistTimer = null;
   var initPromise = null;
   var hasInitialized = false;
+  var isPageUnloading = false;
+  var syncChannel = null;
+
+  try {
+    if (typeof root.BroadcastChannel === 'function') {
+      syncChannel = new root.BroadcastChannel('streamflix_opfs_sync_v1');
+      syncChannel.onmessage = function () {
+        if (!isProcessing && !isPageUnloading) {
+          loadIndexLocal();
+          listeners.forEach(function (fn) {
+            try {
+              fn();
+            } catch (_) {}
+          });
+        }
+      };
+    }
+  } catch (_) {}
 
   function loadIndexLocal() {
     try {
@@ -44,6 +68,14 @@
         root.localStorage.setItem(INDEX_KEY, JSON.stringify(db));
       }
     } catch (_) {}
+  }
+
+  function broadcastUpdate() {
+    if (syncChannel && !isPageUnloading) {
+      try {
+        syncChannel.postMessage({ type: 'sync', ts: Date.now() });
+      } catch (_) {}
+    }
   }
 
   function safeSegment(name) {
@@ -78,6 +110,39 @@
     } catch (_) {
       return raw.split('?')[0].trim().toLowerCase();
     }
+  }
+
+  function compactSeasonDownloads(seasonDownloads) {
+    if (!seasonDownloads || typeof seasonDownloads !== 'object') return undefined;
+    var out = {};
+    Object.keys(seasonDownloads).forEach(function (sKey) {
+      var list = seasonDownloads[sKey];
+      if (!Array.isArray(list)) return;
+      out[sKey] = list.slice(0, 36).map(function (dl) {
+        return {
+          label: dl.label || '',
+          quality: dl.quality || '',
+          format: dl.format || '',
+          streamUrl: dl.streamUrl || dl.watch_url || dl.url || '',
+          url: dl.url || '',
+          size_bytes: dl.size_bytes || 0,
+          size: dl.size || '',
+          size_human: dl.size_human || '',
+        };
+      });
+    });
+    return out;
+  }
+
+  async function requestPersistentStorage() {
+    try {
+      if (root.navigator && root.navigator.storage && root.navigator.storage.persist) {
+        var already = root.navigator.storage.persisted ? await root.navigator.storage.persisted() : false;
+        if (!already) {
+          await root.navigator.storage.persist();
+        }
+      }
+    } catch (_) {}
   }
 
   async function getMediaDir() {
@@ -127,6 +192,7 @@
     } else {
       scheduleOpfsManifestWrite();
     }
+    broadcastUpdate();
     listeners.forEach(function (fn) {
       try {
         fn();
@@ -160,6 +226,7 @@
   function ensureShowRecord(item) {
     var showId = item.id || item.showId;
     if (!showId) return null;
+    var compactedSeasons = compactSeasonDownloads(item._seasonDownloads);
     if (!db[showId]) {
       db[showId] = {
         showId: showId,
@@ -175,6 +242,8 @@
         match: item.match || '',
         seasonsLabel: item.seasonsLabel || '',
         availableSeasons: Array.isArray(item.availableSeasons) ? item.availableSeasons.slice() : undefined,
+        seasonUrls: item.seasonUrls || undefined,
+        _seasonDownloads: compactedSeasons,
         expanded: false,
         episodes: {},
         updatedAt: Date.now(),
@@ -186,13 +255,31 @@
       if (item.url) db[showId].url = item.url;
       if (item.synopsis) db[showId].synopsis = item.synopsis;
       if (Array.isArray(item.genres) && item.genres.length > 0) db[showId].genres = item.genres.slice();
+      if (item.rating) db[showId].rating = item.rating;
+      if (item.match) db[showId].match = item.match;
       if (item.seasonsLabel) db[showId].seasonsLabel = item.seasonsLabel;
       if (Array.isArray(item.availableSeasons) && item.availableSeasons.length > 0) {
         db[showId].availableSeasons = item.availableSeasons.slice();
       }
+      if (item.seasonUrls) {
+        db[showId].seasonUrls = Object.assign({}, db[showId].seasonUrls || {}, item.seasonUrls);
+      }
+      if (compactedSeasons) {
+        db[showId]._seasonDownloads = Object.assign({}, db[showId]._seasonDownloads || {}, compactedSeasons);
+      }
       db[showId].updatedAt = Date.now();
     }
     return db[showId];
+  }
+
+  function updateShowMetadata(item) {
+    if (!item) return null;
+    var showId = item.id || item.showId;
+    if (!showId || !db[showId]) return null;
+    var updated = ensureShowRecord(item);
+    saveIndexLocal();
+    scheduleOpfsManifestWrite();
+    return updated;
   }
 
   function makeEpKey(epSpec) {
@@ -217,21 +304,42 @@
     return 0;
   }
 
+  function parseRangeStart(res) {
+    var cr = res.headers ? res.headers.get('content-range') : '';
+    if (!cr) return null;
+    var m = cr.match(/bytes\s+(\d+)-/i);
+    return m ? Number(m[1]) : null;
+  }
+
+  function concatUint8Arrays(chunks, totalLen) {
+    var out = new Uint8Array(totalLen);
+    var offset = 0;
+    for (var i = 0; i < chunks.length; i++) {
+      out.set(chunks[i], offset);
+      offset += chunks[i].byteLength;
+    }
+    return out;
+  }
+
   /**
-   * Streams directly to OPFS with Range: bytes=<offset>- resume.
-   * Falls back to IndexedDB ONLY when the browser lacks OPFS write access.
-   * Never creates fake 'opfs-package' completions when offline or when a video fetch fails.
+   * Streams directly into OPFS committing bounded 512 KB segments with `writable.close()`
+   * so already-streamed chunks are durably persisted on disk across abrupt reloads and
+   * cross-page navigation, resuming seamlessly from exact `bytesWritten` via `Range: bytes=<offset>-`.
    */
   async function downloadSingleEpisode(showId, epKey) {
     var show = db[showId];
     if (!show || !show.episodes[epKey]) return;
     var rec = show.episodes[epKey];
+    if (rec.userPaused) {
+      rec.status = 'paused';
+      return;
+    }
     if (rec.status === 'completed' && rec.mode !== 'opfs-package' && rec.bytesWritten > 0) return;
 
     var rawStreamUrl = rec.streamUrl || SAMPLE_OFFLINE_VIDEO;
     var isRemote = /^https?:\/\//i.test(rawStreamUrl);
     if (isRemote && root.navigator && root.navigator.onLine === false) {
-      rec.status = 'paused';
+      rec.status = 'waiting';
       rec.updatedAt = Date.now();
       notify(true);
       return;
@@ -241,6 +349,7 @@
     var ctrl = new AbortController();
     activeControllers.set(taskKey, ctrl);
     rec.status = 'downloading';
+    rec.userPaused = false;
     rec.updatedAt = Date.now();
     notify(false);
 
@@ -255,13 +364,50 @@
         var existingFile = await fileHandle.getFile();
         resumeOffset = existingFile.size || 0;
         rec.bytesWritten = resumeOffset;
+        if (rec.totalBytes > 0 && resumeOffset >= rec.totalBytes) {
+          rec.status = 'completed';
+          rec.percent = 100;
+          activeControllers.delete(taskKey);
+          notify(true);
+          return;
+        }
+        if (rec.totalBytes > 0 && resumeOffset > 0) {
+          rec.percent = Math.min(99.9, (resumeOffset / rec.totalBytes) * 100);
+        }
       } catch (_) {
         fileHandle = null;
       }
     }
 
     var completedVideo = false;
-    var aborted = false;
+    var userAborted = false;
+    var unloadingAborted = false;
+    var offlineOrNetError = false;
+
+    var pendingChunks = [];
+    var pendingLength = 0;
+    var committedOffset = resumeOffset;
+
+    async function flushPendingChunksToOpfs() {
+      if (!fileHandle || pendingLength <= 0) return;
+      var payload = concatUint8Arrays(pendingChunks, pendingLength);
+      pendingChunks = [];
+      pendingLength = 0;
+      var writable = await fileHandle.createWritable({
+        keepExistingData: committedOffset > 0,
+      });
+      if (committedOffset > 0) {
+        await writable.seek(committedOffset);
+      }
+      await writable.write(payload);
+      await writable.close();
+      committedOffset += payload.byteLength;
+      rec.bytesWritten = committedOffset;
+      if (rec.totalBytes > 0) {
+        rec.percent = Math.min(99.9, (rec.bytesWritten / rec.totalBytes) * 100);
+      }
+      notify(true);
+    }
 
     try {
       var fetchUrl = rawStreamUrl;
@@ -286,19 +432,22 @@
 
           if (fileHandle) {
             rec.mode = 'opfs-video';
-            var serverSupportsResume = res.status === 206;
-            if (!serverSupportsResume && resumeOffset > 0) {
-              resumeOffset = 0;
-              rec.bytesWritten = 0;
-            }
-            var parsedTotal = parseTotalBytesFromHeaders(res, resumeOffset);
-            if (parsedTotal > 0) rec.totalBytes = parsedTotal;
+            var rangeStart = parseRangeStart(res);
+            var serverSupportsResume = res.status === 206 && (rangeStart === null || rangeStart === resumeOffset);
+            var bytesToSkip = 0;
 
-            var writable = await fileHandle.createWritable({
-              keepExistingData: serverSupportsResume,
-            });
-            if (serverSupportsResume && resumeOffset > 0) {
-              await writable.seek(resumeOffset);
+            if (!serverSupportsResume && resumeOffset > 0) {
+              // Server returned full 200 stream from byte 0 instead of 206:
+              // preserve committed 0..resumeOffset chunks on OPFS disk and fast-skip duplicate leading bytes!
+              bytesToSkip = rangeStart !== null && rangeStart < resumeOffset
+                ? resumeOffset - rangeStart
+                : resumeOffset;
+              committedOffset = resumeOffset;
+            }
+
+            var parsedTotal = parseTotalBytesFromHeaders(res, serverSupportsResume ? resumeOffset : 0);
+            if (parsedTotal > 0 && parsedTotal >= committedOffset) {
+              rec.totalBytes = parsedTotal;
             }
 
             var reader = res.body ? res.body.getReader() : null;
@@ -307,40 +456,75 @@
               while (true) {
                 var chunk = await reader.read();
                 if (chunk.done) break;
-                if (ctrl.signal.aborted) {
-                  aborted = true;
+                if (ctrl.signal.aborted || rec.userPaused || isPageUnloading) {
+                  if (rec.userPaused) userAborted = true;
+                  else if (isPageUnloading) unloadingAborted = true;
                   break;
                 }
-                await writable.write(chunk.value);
-                rec.bytesWritten += chunk.value.byteLength;
-                if (rec.totalBytes > 0) {
-                  rec.percent = Math.min(99.9, (rec.bytesWritten / rec.totalBytes) * 100);
+
+                var val = chunk.value;
+                if (bytesToSkip > 0) {
+                  if (val.byteLength <= bytesToSkip) {
+                    bytesToSkip -= val.byteLength;
+                    continue;
+                  } else {
+                    val = val.subarray(bytesToSkip);
+                    bytesToSkip = 0;
+                  }
                 }
-                var now = Date.now();
-                if (now - lastUiTick > 220) {
-                  lastUiTick = now;
-                  notify(false);
+
+                if (val.byteLength > 0) {
+                  pendingChunks.push(val);
+                  pendingLength += val.byteLength;
+                  rec.bytesWritten = committedOffset + pendingLength;
+                  if (rec.totalBytes > 0) {
+                    rec.percent = Math.min(99.9, (rec.bytesWritten / rec.totalBytes) * 100);
+                  }
+                }
+
+                if (pendingLength >= SEGMENT_FLUSH_BYTES) {
+                  var fp = flushPendingChunksToOpfs();
+                  activeFlushPromises.set(taskKey, fp);
+                  await fp;
+                  activeFlushPromises.delete(taskKey);
+                } else {
+                  var now = Date.now();
+                  if (now - lastUiTick > 220) {
+                    lastUiTick = now;
+                    notify(false);
+                  }
                 }
               }
             } else {
-              var buf = new Uint8Array(await res.arrayBuffer());
-              await writable.write(buf);
-              rec.bytesWritten += buf.byteLength;
+              var fullBuf = new Uint8Array(await res.arrayBuffer());
+              if (bytesToSkip > 0) {
+                fullBuf = bytesToSkip < fullBuf.byteLength ? fullBuf.subarray(bytesToSkip) : new Uint8Array(0);
+              }
+              if (fullBuf.byteLength > 0) {
+                pendingChunks.push(fullBuf);
+                pendingLength += fullBuf.byteLength;
+              }
             }
-            await writable.close();
 
-            if (!aborted && rec.bytesWritten > 0) {
-              rec.status = 'completed';
-              rec.percent = 100;
+            if (pendingLength > 0) {
+              var finalFp = flushPendingChunksToOpfs();
+              activeFlushPromises.set(taskKey, finalFp);
+              await finalFp;
+              activeFlushPromises.delete(taskKey);
+            }
+
+            if (!userAborted && !unloadingAborted && !ctrl.signal.aborted && committedOffset > 0) {
+              rec.bytesWritten = committedOffset;
               if (!rec.totalBytes || rec.totalBytes < rec.bytesWritten) {
                 rec.totalBytes = rec.bytesWritten;
               }
+              rec.status = 'completed';
+              rec.percent = 100;
               completedVideo = true;
             }
           } else if (StreamFlix.IndexedDB) {
-            // Browser lacks OPFS: persist real Blob into IndexedDB
             var idbBuf = await res.arrayBuffer();
-            if (!ctrl.signal.aborted && idbBuf.byteLength > 0) {
+            if (!ctrl.signal.aborted && !rec.userPaused && idbBuf.byteLength > 0) {
               var idbBlob = new Blob([idbBuf], { type: rec.mimeType });
               var stored = await StreamFlix.IndexedDB.putVideoBlob(showId, epKey, idbBlob, {
                 title: rec.title,
@@ -357,31 +541,58 @@
             }
           }
         }
+      } else {
+        offlineOrNetError = res.status >= 500 || (root.navigator && root.navigator.onLine === false);
       }
     } catch (err) {
-      if (err && err.name === 'AbortError') {
-        aborted = true;
+      // Flush any buffered chunks that arrived right before abort/reload/disconnect!
+      if (pendingLength > 0) {
+        try {
+          await flushPendingChunksToOpfs();
+        } catch (_) {}
+      }
+      if (rec.userPaused || (err && err.reason === 'user')) {
+        userAborted = true;
+      } else if (isPageUnloading || ctrl.signal.reason === 'pagehide') {
+        unloadingAborted = true;
+      } else if (err && err.name === 'AbortError') {
+        if (rec.userPaused) userAborted = true;
+        else unloadingAborted = true;
+      } else {
+        offlineOrNetError = true;
       }
     }
 
     if (!completedVideo) {
-      rec.status = 'paused';
+      if (userAborted || rec.userPaused) {
+        rec.status = 'paused';
+      } else if (unloadingAborted || isPageUnloading) {
+        // Preserve active status so reloaded or navigated-to page auto-resumes from committedOffset!
+        rec.status = 'downloading';
+        rec.userPaused = false;
+      } else if (offlineOrNetError || (root.navigator && root.navigator.onLine === false)) {
+        rec.status = 'waiting';
+        rec.userPaused = false;
+      } else {
+        rec.status = 'paused';
+      }
     }
     rec.updatedAt = Date.now();
     activeControllers.delete(taskKey);
+    activeFlushPromises.delete(taskKey);
     notify(true);
   }
 
   async function processQueue() {
-    if (isProcessing) return;
+    if (isProcessing || isPageUnloading) return;
     isProcessing = true;
     try {
-      while (activeQueue.length > 0) {
+      while (activeQueue.length > 0 && !isPageUnloading) {
         var next = activeQueue.shift();
         if (!next) continue;
         var show = db[next.showId];
         var rec = show && show.episodes ? show.episodes[next.epKey] : null;
-        if (!rec || rec.status === 'completed' || rec.status === 'paused') continue;
+        if (!rec || rec.status === 'completed' || rec.userPaused || rec.status === 'paused') continue;
         await downloadSingleEpisode(next.showId, next.epKey);
       }
     } finally {
@@ -390,6 +601,7 @@
   }
 
   function enqueueKey(showId, epKey) {
+    if (isPageUnloading) return;
     var exists = activeQueue.some(function (t) {
       return t.showId === showId && t.epKey === epKey;
     });
@@ -416,6 +628,7 @@
       }
       if (epSpec.streamUrl) existing.streamUrl = epSpec.streamUrl;
       if (epSpec.title) existing.title = epSpec.title;
+      existing.userPaused = false;
       existing.status = 'queued';
       existing.updatedAt = Date.now();
       notify(true);
@@ -441,6 +654,7 @@
       totalBytes: 0,
       percent: 0,
       status: 'queued',
+      userPaused: false,
       mode: 'opfs-video',
       mimeType: 'video/mp4',
       updatedAt: Date.now(),
@@ -464,6 +678,7 @@
       }
       if (existing) {
         if (existing.status !== 'downloading') {
+          existing.userPaused = false;
           existing.status = 'queued';
           if (epSpec.streamUrl) existing.streamUrl = epSpec.streamUrl;
           enqueueKey(showId, epKey);
@@ -489,6 +704,7 @@
         totalBytes: 0,
         percent: 0,
         status: 'queued',
+        userPaused: false,
         mode: 'opfs-video',
         mimeType: 'video/mp4',
         updatedAt: Date.now(),
@@ -504,10 +720,15 @@
     var show = db[showId];
     if (!show || !show.episodes[epKey]) return;
     show.episodes[epKey].status = 'paused';
+    show.episodes[epKey].userPaused = true;
     var taskKey = showId + '::' + epKey;
     var ctrl = activeControllers.get(taskKey);
     if (ctrl) {
-      ctrl.abort();
+      try {
+        ctrl.abort('user');
+      } catch (_) {
+        ctrl.abort();
+      }
       activeControllers.delete(taskKey);
     }
     notify(true);
@@ -517,9 +738,28 @@
     var show = db[showId];
     if (!show || !show.episodes[epKey]) return;
     if (show.episodes[epKey].status === 'completed' && show.episodes[epKey].bytesWritten > 0) return;
+    show.episodes[epKey].userPaused = false;
     show.episodes[epKey].status = 'queued';
     notify(true);
     enqueueKey(showId, epKey);
+  }
+
+  function resumeWaitingTasks() {
+    if (root.navigator && root.navigator.onLine === false) return 0;
+    var resumed = 0;
+    Object.values(db).forEach(function (show) {
+      if (!show || !show.episodes) return;
+      Object.values(show.episodes).forEach(function (ep) {
+        if (!ep || ep.userPaused || ep.status === 'completed') return;
+        if (ep.status === 'waiting' || ep.status === 'queued' || (ep.status === 'downloading' && !activeControllers.has(show.showId + '::' + ep.epKey))) {
+          ep.status = 'queued';
+          enqueueKey(show.showId, ep.epKey);
+          resumed++;
+        }
+      });
+    });
+    if (resumed > 0) notify(false);
+    return resumed;
   }
 
   async function deleteEpisode(showId, epKey) {
@@ -583,9 +823,6 @@
     return db[showId].expanded;
   }
 
-  /**
-   * Canonical OPFS show lookup by exact showId, URL (or slug path), streamUrl, seasonUrls, or normalized title.
-   */
   function findShow(query) {
     if (!query) return null;
     if (typeof query === 'string') {
@@ -615,7 +852,6 @@
     var normTargets = candidateUrls.map(normalizeUrlPath).filter(Boolean);
     var baseTargets = candidateUrls.map(stripQueryFromUrlPath).filter(Boolean);
 
-    // 1. Exact URL / streamUrl / slug path match
     for (var i = 0; i < allShows.length; i++) {
       var show = allShows[i];
       if (!show) continue;
@@ -631,7 +867,6 @@
       }
     }
 
-    // 2. Normalized cleanTitle match (with optional mediaType check)
     var qTitleKey = normalizeTitleKey(query.cleanTitle || query.title || '');
     if (qTitleKey && qTitleKey.length >= 2) {
       for (var k = 0; k < allShows.length; k++) {
@@ -825,7 +1060,6 @@
       } catch (_) {}
     }
 
-    // Secondary fallback to IndexedDB if present
     if (StreamFlix.IndexedDB && targetShowId && matchedEpKey) {
       try {
         var fallbackBlob = await StreamFlix.IndexedDB.getVideoBlob(targetShowId, matchedEpKey);
@@ -856,6 +1090,13 @@
       var lShow = db[showId];
       if (!lShow.url && dShow.url) lShow.url = dShow.url;
       if (!lShow.synopsis && dShow.synopsis) lShow.synopsis = dShow.synopsis;
+      if (!lShow.genres && dShow.genres) lShow.genres = dShow.genres;
+      if (!lShow.rating && dShow.rating) lShow.rating = dShow.rating;
+      if (!lShow.match && dShow.match) lShow.match = dShow.match;
+      if (!lShow.seasonsLabel && dShow.seasonsLabel) lShow.seasonsLabel = dShow.seasonsLabel;
+      if (!lShow.availableSeasons && dShow.availableSeasons) lShow.availableSeasons = dShow.availableSeasons;
+      if (!lShow.seasonUrls && dShow.seasonUrls) lShow.seasonUrls = dShow.seasonUrls;
+      if (!lShow._seasonDownloads && dShow._seasonDownloads) lShow._seasonDownloads = dShow._seasonDownloads;
       if (!lShow.episodes) lShow.episodes = {};
       Object.keys(dShow.episodes).forEach(function (epKey) {
         var dEp = dShow.episodes[epKey];
@@ -864,6 +1105,9 @@
           lShow.episodes[epKey] = dEp;
         } else if (dEp && dEp.status === 'completed' && dEp.mode !== 'opfs-package' && lEp.status !== 'completed') {
           lShow.episodes[epKey] = dEp;
+        } else if (dEp && (dEp.bytesWritten || 0) > (lEp.bytesWritten || 0) && !lEp.userPaused) {
+          lShow.episodes[epKey].bytesWritten = dEp.bytesWritten;
+          lShow.episodes[epKey].percent = dEp.percent;
         }
       });
     });
@@ -874,9 +1118,9 @@
     if (initPromise) return initPromise;
 
     initPromise = (async function () {
+      await requestPersistentStorage();
       loadIndexLocal();
 
-      // Always merge disk OPFS manifest so clearing localStorage or partial updates stay intact
       var diskManifest = await readOpfsManifest();
       if (diskManifest) {
         mergeManifestData(diskManifest);
@@ -895,10 +1139,10 @@
           var ep = show.episodes[epKeys[j]];
           if (!ep) continue;
 
-          // Clean up legacy fake opfs-package records that lack actual video data
           if (ep.mode === 'opfs-package') {
             ep.mode = 'opfs-video';
             ep.status = 'paused';
+            ep.userPaused = true;
             ep.percent = 0;
             ep.bytesWritten = 0;
             continue;
@@ -918,7 +1162,7 @@
                     ep.status = 'completed';
                     ep.percent = 100;
                   } else {
-                    ep.percent = Math.min(99, Math.round((f.size / ep.totalBytes) * 100));
+                    ep.percent = Math.min(99.9, (f.size / ep.totalBytes) * 100);
                   }
                 }
               } else if (ep.status === 'completed' && ep.mode === 'opfs-video') {
@@ -929,9 +1173,13 @@
             } catch (_) {}
           }
 
-          if (ep.status === 'downloading' || ep.status === 'queued') {
+          var shouldAutoContinue =
+            !ep.userPaused &&
+            (ep.status === 'downloading' || ep.status === 'queued' || ep.status === 'waiting');
+
+          if (shouldAutoContinue) {
             if (isOfflineNow) {
-              ep.status = 'paused';
+              ep.status = 'waiting';
             } else {
               ep.status = 'queued';
               enqueueKey(show.showId, ep.epKey);
@@ -954,15 +1202,45 @@
     return init();
   }
 
-  // Safely close active OPFS write streams and flush index if user closes tab
-  root.addEventListener('pagehide', function () {
-    activeControllers.forEach(function (ctrl) {
+  function handleUnload() {
+    isPageUnloading = true;
+    saveIndexLocal();
+    activeControllers.forEach(function (ctrl, key) {
+      // Do not mark userPaused; keep downloading/queued so next page continues from exact bytes
+      var parts = key.split('::');
+      if (parts.length === 2 && db[parts[0]] && db[parts[0]].episodes[parts[1]]) {
+        var r = db[parts[0]].episodes[parts[1]];
+        if (!r.userPaused && r.status !== 'completed') {
+          r.status = 'downloading';
+        }
+      }
       try {
-        ctrl.abort();
-      } catch (_) {}
+        ctrl.abort('pagehide');
+      } catch (_) {
+        try {
+          ctrl.abort();
+        } catch (_) {}
+      }
     });
     saveIndexLocal();
+    writeOpfsManifestNow();
+  }
+
+  root.addEventListener('pagehide', handleUnload);
+  root.addEventListener('beforeunload', handleUnload);
+  root.addEventListener('online', function () {
+    resumeWaitingTasks();
   });
+
+  // Auto-hydrate OPFS background downloads on whichever page the user navigates to
+  var bootstrapAutoInit = function () {
+    init().catch(function () {});
+  };
+  if (root.document && root.document.readyState === 'loading') {
+    root.document.addEventListener('DOMContentLoaded', bootstrapAutoInit, { once: true });
+  } else {
+    root.setTimeout(bootstrapAutoInit, 0);
+  }
 
   StreamFlix.OPFS = {
     init: init,
@@ -972,6 +1250,7 @@
     queueBatch: queueBatch,
     pauseTask: pauseTask,
     resumeTask: resumeTask,
+    resumeWaitingTasks: resumeWaitingTasks,
     deleteEpisode: deleteEpisode,
     deleteShow: deleteShow,
     toggleShowExpanded: toggleShowExpanded,
@@ -984,5 +1263,6 @@
     getAllShows: getAllShows,
     getTotalStorageBytes: getTotalStorageBytes,
     getPlayableBlobUrl: getPlayableBlobUrl,
+    updateShowMetadata: updateShowMetadata,
   };
 })(window);

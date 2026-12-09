@@ -24,6 +24,11 @@
   cursor: pointer;
 }
 
+.cinema-player .glass-settle-loader {
+  z-index: 6;
+  font-size: 24px;
+}
+
 .cinema-poster {
   position: absolute;
   inset: 0;

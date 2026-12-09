@@ -72,6 +72,7 @@
       if (it.poster) params.set('mposter', it.poster);
       if (it.bg && it.bg !== it.poster) params.set('mbg', it.bg);
     }
+    if (state.sheet) params.set('sheet', state.sheet);
     if (state.season) params.set('season', String(state.season));
     if (state.ep !== undefined) params.set('ep', String(state.ep));
     if (state.epKey) params.set('epKey', String(state.epKey));
@@ -84,6 +85,7 @@
   function buildBackToBrowseUrl(state) {
     var params = new URLSearchParams();
     if (state.profileId) params.set('profile', state.profileId);
+    if (state.sheet) params.set('sheet', state.sheet);
     if (state.title) params.set('title', state.title);
     if (state.url) params.set('url', state.url);
     if (state.name) params.set('name', state.name);
