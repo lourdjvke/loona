@@ -897,18 +897,133 @@
     });
   }
 
-  // Click ANYWHERE on #cinemaPlayer to reliably toggle/show controls again even when hidden!
+  var speedHudBadge = document.getElementById('speedHudBadge');
+  var doubleTapLeftBadge = document.getElementById('doubleTapLeftBadge');
+  var doubleTapRightBadge = document.getElementById('doubleTapRightBadge');
+
+  var longPressTimer = null;
+  var isLongPressActive = false;
+  var speedBeforeLongPress = 1;
+  var lastTapTime = 0;
+  var lastTapX = 0;
+  var singleTapTimer = null;
+  var pointerDownX = 0;
+  var pointerDownY = 0;
+  var pointerMoved = false;
+
+  function triggerDoubleTapAnimation(side) {
+    var el = side === 'left' ? doubleTapLeftBadge : doubleTapRightBadge;
+    if (!el) return;
+    el.classList.remove('is-animating');
+    void el.offsetWidth;
+    el.classList.add('is-animating');
+  }
+
+  // Touch and pointer gestures on the player:
+  // - Long press on video: plays at 2x speed as long as hand is held down
+  // - Double tap on either side: skips 10s back (left) or 10s forward (right)
+  // - Single tap: toggles/shows player controls
   if (cinemaPlayer) {
-    cinemaPlayer.addEventListener('click', function (e) {
-      if (e.target.closest('button, input')) {
+    cinemaPlayer.addEventListener('pointerdown', function (e) {
+      if (e.target.closest('button, input, a')) return;
+      pointerMoved = false;
+      pointerDownX = e.clientX;
+      pointerDownY = e.clientY;
+
+      if (longPressTimer) window.clearTimeout(longPressTimer);
+      longPressTimer = window.setTimeout(function () {
+        if (pointerMoved) return;
+        isLongPressActive = true;
+        speedBeforeLongPress = (playVideo && playVideo.playbackRate) || playbackState.speed || 1;
+        if (playVideo) playVideo.playbackRate = 2.0;
+        if (speedHudBadge) speedHudBadge.classList.add('is-visible');
+      }, 340);
+    });
+
+    cinemaPlayer.addEventListener('pointermove', function (e) {
+      if (Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) > 14) {
+        pointerMoved = true;
+        if (longPressTimer) {
+          window.clearTimeout(longPressTimer);
+          longPressTimer = null;
+        }
+      }
+    });
+
+    cinemaPlayer.addEventListener('pointerup', function (e) {
+      if (longPressTimer) {
+        window.clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+
+      if (isLongPressActive) {
+        isLongPressActive = false;
+        if (playVideo) playVideo.playbackRate = speedBeforeLongPress;
+        if (speedHudBadge) speedHudBadge.classList.remove('is-visible');
+        return;
+      }
+
+      if (pointerMoved) return;
+      if (e.target.closest('button, input, a')) {
         showControlsAndScheduleHide();
         return;
       }
-      if (cinemaPlayer.classList.contains('is-controls-hidden')) {
-        showControlsAndScheduleHide();
-      } else {
-        if (hideControlsTimer) window.clearTimeout(hideControlsTimer);
-        cinemaPlayer.classList.add('is-controls-hidden');
+
+      var rect = cinemaPlayer.getBoundingClientRect();
+      var tapX = pointerDownX - rect.left;
+      var now = Date.now();
+
+      // Double-Tap detection within 320ms and within 48px
+      if (now - lastTapTime < 320 && Math.abs(pointerDownX - lastTapX) < 48) {
+        if (singleTapTimer) {
+          window.clearTimeout(singleTapTimer);
+          singleTapTimer = null;
+        }
+        lastTapTime = 0;
+
+        if (tapX < rect.width * 0.45) {
+          seekSeconds(-10);
+          triggerDoubleTapAnimation('left');
+        } else if (tapX > rect.width * 0.55) {
+          seekSeconds(10);
+          triggerDoubleTapAnimation('right');
+        } else {
+          // Center tap toggles controls
+          if (cinemaPlayer.classList.contains('is-controls-hidden')) {
+            showControlsAndScheduleHide();
+          } else {
+            if (hideControlsTimer) window.clearTimeout(hideControlsTimer);
+            cinemaPlayer.classList.add('is-controls-hidden');
+          }
+        }
+        return;
+      }
+
+      lastTapTime = now;
+      lastTapX = pointerDownX;
+
+      // Single Tap delay to distinguish from double tap
+      if (singleTapTimer) window.clearTimeout(singleTapTimer);
+      singleTapTimer = window.setTimeout(function () {
+        singleTapTimer = null;
+        if (cinemaPlayer.classList.contains('is-controls-hidden')) {
+          showControlsAndScheduleHide();
+        } else {
+          if (hideControlsTimer) window.clearTimeout(hideControlsTimer);
+          cinemaPlayer.classList.add('is-controls-hidden');
+        }
+      }, 260);
+    });
+
+    cinemaPlayer.addEventListener('pointercancel', function () {
+      if (longPressTimer) {
+        window.clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+      if (isLongPressActive) {
+        isLongPressActive = false;
+        if (playVideo) playVideo.playbackRate = speedBeforeLongPress;
+        if (speedHudBadge) speedHudBadge.classList.remove('is-visible');
       }
     });
   }

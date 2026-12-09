@@ -131,68 +131,26 @@
   }
 
   function defaultWatchSeed() {
-    return {
-      witcher: {
-        id: 'witcher',
-        cleanTitle: 'The witcher',
-        displayTitle: 'THE WITCHER',
-        kicker: 'SERIES',
-        thumb: './assets/images/cw-witcher.png',
-        poster: './assets/images/witcher-bg.png',
-        bg: './assets/images/witcher-bg.png',
-        mediaType: 'series',
-        year: 2021,
-        season: 2,
-        episodeIndex: 0,
-        episodeLabel: 'Episode 1 • Season 2',
-        percent: 74,
-        durationSec: 1200,
-        updatedAt: 3,
-      },
-      stocks: {
-        id: 'stocks',
-        cleanTitle: 'Stocks',
-        displayTitle: 'STOCKS',
-        kicker: 'SERIES',
-        thumb: './assets/images/cw-stocks.png',
-        poster: './assets/images/cw-stocks.png',
-        bg: './assets/images/cw-stocks.png',
-        mediaType: 'series',
-        year: 2023,
-        season: 1,
-        episodeIndex: 0,
-        episodeLabel: 'Episode 3 • Season 1',
-        percent: 88,
-        durationSec: 900,
-        updatedAt: 2,
-      },
-      interior: {
-        id: 'interior',
-        cleanTitle: 'Interior design',
-        displayTitle: 'INTERIOR DESIGN',
-        kicker: 'SERIES',
-        thumb: './assets/images/cw-interior.png',
-        poster: './assets/images/cw-interior.png',
-        bg: './assets/images/cw-interior.png',
-        mediaType: 'series',
-        year: 2024,
-        season: 1,
-        episodeIndex: 0,
-        episodeLabel: 'Episode 2 • Season 1',
-        percent: 42,
-        durationSec: 900,
-        updatedAt: 1,
-      },
-    };
+    return {};
   }
 
   function loadWatchMap(profileKey) {
     var key = WATCH_PREFIX + (profileKey || 'default');
     var parsed = readJson(key, null);
     if (parsed && typeof parsed === 'object') {
+      // Purge any legacy residual mock watch entries
+      if (parsed.stocks && parsed.stocks.percent === 88 && parsed.stocks.durationSec === 900) {
+        delete parsed.stocks;
+      }
+      if (parsed.interior && parsed.interior.percent === 42 && parsed.interior.durationSec === 900) {
+        delete parsed.interior;
+      }
+      if (parsed.witcher && parsed.witcher.percent === 74 && parsed.witcher.durationSec === 1200) {
+        delete parsed.witcher;
+      }
       return parsed;
     }
-    return defaultWatchSeed();
+    return {};
   }
 
   function persistWatchMap(profileKey, watchMap) {

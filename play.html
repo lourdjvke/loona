@@ -21,6 +21,9 @@
       href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link rel="stylesheet" href="./browse.css" />
     <link rel="stylesheet" href="./play.css" />
   </head>
@@ -38,6 +41,29 @@
               preload="metadata"
             ></video>
             <div class="cinema-scrim" aria-hidden="true"></div>
+
+            <!-- Long-Press 2X Speed HUD Badge -->
+            <div class="cinema-speed-hud" id="speedHudBadge" aria-hidden="true">
+              <span class="speed-hud-pill">2X Speed ▸▸</span>
+            </div>
+
+            <!-- Double-Tap Skip 10s Badges (Left & Right) -->
+            <div class="cinema-dt-badge dt-left" id="doubleTapLeftBadge" aria-hidden="true">
+              <div class="dt-inner">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M11 19l-9-7 9-7v14zm11 0l-9-7 9-7v14z" />
+                </svg>
+                <span>10s</span>
+              </div>
+            </div>
+            <div class="cinema-dt-badge dt-right" id="doubleTapRightBadge" aria-hidden="true">
+              <div class="dt-inner">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M4 5l9 7-9 7V5zm11 0l9 7-9 7V5z" />
+                </svg>
+                <span>10s</span>
+              </div>
+            </div>
 
             <!-- Top Controls -->
             <div class="cinema-topbar">
@@ -162,11 +188,7 @@
           <div class="play-details-scroll" id="playDetailsScroll">
             <div class="play-title-header">
               <div class="series-kicker">
-                <svg viewBox="0 0 28 50" fill="none" aria-hidden="true">
-                  <path d="M0 0H8.6V50L0 48.2V0Z" fill="#B20710" />
-                  <path d="M19.4 0H28V48.2L19.4 50V0Z" fill="#B20710" />
-                  <path d="M0 0H8.8L28 48.2L19.2 50L0 0Z" fill="#E30913" />
-                </svg>
+                <img src="./assets/images/loona-logo.svg" alt="" class="loona-kicker-logo" aria-hidden="true" />
                 <span id="playKickerLabel">SERIES</span>
               </div>
 
@@ -265,7 +287,15 @@
     <script defer src="./js/storage.js"></script>
     <script defer src="./js/url-state.js"></script>
     <script defer src="./js/api.js"></script>
+    <script defer src="./js/indexeddb.js"></script>
     <script defer src="./js/opfs.js"></script>
     <script defer src="./play.js"></script>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('./sw.js').catch(function () {});
+        });
+      }
+    </script>
   </body>
 </html>

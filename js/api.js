@@ -37,21 +37,37 @@
     } catch (_) {}
   }
 
+  function toProxiedStreamUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return '';
+    if (rawUrl.indexOf('/api/stream?url=') !== -1) return rawUrl;
+    if (rawUrl.startsWith('./') || (rawUrl.startsWith('/') && !rawUrl.startsWith('/api'))) {
+      return rawUrl;
+    }
+    var targetUrl = rawUrl;
+    if (rawUrl.startsWith('/')) {
+      targetUrl = API_BASE + rawUrl;
+    }
+    return API_BASE + '/api/stream?url=' + encodeURIComponent(targetUrl);
+  }
+
   function isUsableStreamUrl(url) {
     if (!url || typeof url !== 'string') return false;
     if (/\/feed\/?$/i.test(url)) return false;
-    return /\.(mp4|mkv|webm|m3u8)(\?|$)/i.test(url) || url.indexOf('/d/') !== -1 || url.indexOf('filestash.store') !== -1;
+    return /\.(mp4|mkv|webm|m3u8)(\?|$)/i.test(url) || url.indexOf('/d/') !== -1 || url.indexOf('filestash.store') !== -1 || url.indexOf('/api/stream') !== -1;
   }
 
   function sortDownloadsQuality(list) {
     if (!Array.isArray(list)) return [];
     return list
       .filter(function (dl) {
-        return dl && (isUsableStreamUrl(dl.url) || isUsableStreamUrl(dl.watch_url));
+        return dl && (dl.url || dl.watch_url || dl.stream_url);
       })
       .map(function (dl) {
+        var rawStream = dl.stream_url || dl.watch_url || dl.url;
+        var proxiedStream = toProxiedStreamUrl(rawStream);
         return Object.assign({}, dl, {
-          streamUrl: dl.watch_url || dl.url,
+          rawStreamUrl: rawStream,
+          streamUrl: proxiedStream,
           downloadUrl: dl.url || dl.watch_url,
         });
       });
@@ -136,11 +152,61 @@
     if (!res.ok) throw new Error('HTTP ' + res.status);
     var data = await res.json();
     var rawList = Array.isArray(data.results) ? data.results : [];
-    var results = Normalizer.deduplicateItems(
-      rawList.map(function (r) {
-        return Normalizer.normalizeMediaItem(r, 'search');
-      })
-    );
+
+    // Normalize each item. In search, keep distinct seasons so S01, S02, S03 all appear!
+    var normalizedList = rawList.map(function (r) {
+      return Normalizer.normalizeMediaItem(r, 'search');
+    });
+
+    // Cross-link available seasons across matches with the same base cleanTitle
+    var seriesGroups = new Map();
+    normalizedList.forEach(function (it) {
+      var baseKey = it.cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '');
+      if (!seriesGroups.has(baseKey)) seriesGroups.set(baseKey, []);
+      seriesGroups.get(baseKey).push(it);
+    });
+
+    seriesGroups.forEach(function (group) {
+      if (group.length > 1) {
+        var allSeasons = new Set();
+        var allSeasonUrls = {};
+        group.forEach(function (member) {
+          var sNum = member.seasonNumber || 1;
+          allSeasons.add(sNum);
+          if (member.url) {
+            allSeasonUrls[sNum] = allSeasonUrls[sNum] || [];
+            allSeasonUrls[sNum].push({
+              seasonNumber: sNum,
+              url: member.url,
+              source: member.source,
+              sourceName: member.sourceName,
+              year: member.year,
+            });
+          }
+        });
+        var sortedS = Array.from(allSeasons).sort(function (a, b) {
+          return a - b;
+        });
+        group.forEach(function (member) {
+          member.availableSeasons = sortedS;
+          member.seasonUrls = Object.assign({}, member.seasonUrls, allSeasonUrls);
+          if (sortedS.length > 1) {
+            member.seasonsLabel = sortedS.length + ' Seasons';
+          }
+        });
+      }
+    });
+
+    // Deduplicate only exact identical items (same title, same season, same source)
+    var seen = new Set();
+    var results = [];
+    normalizedList.forEach(function (it) {
+      var uniq = it.cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '') + '-s' + (it.seasonNumber || 1) + '-src' + it.source;
+      if (!seen.has(uniq)) {
+        seen.add(uniq);
+        results.push(it);
+      }
+    });
 
     // Rank direct matches across all sources at top while keeping all API results
     results.sort(function (a, b) {
@@ -352,6 +418,7 @@
     discoverSeriesSeasons: discoverSeriesSeasons,
     fetchSeasonDownloads: fetchSeasonDownloads,
     fetchItemDetails: fetchItemDetails,
+    toProxiedStreamUrl: toProxiedStreamUrl,
     probeDownloadSize: probeDownloadSize,
     getProbedSize: getProbedSize,
   };

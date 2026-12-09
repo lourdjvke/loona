@@ -1,7 +1,7 @@
 {
-  "title": "StreamFlix Mobile — Unlimited Movies & Series",
+  "title": "Loona — Unlimited Movies & Series",
   "description": "Stream movies and series with instant episode discovery, live carousels, offline OPFS downloads, and automatic watch progress recovery.",
-  "image": "/assets/images/witcher-bg.png",
+  "image": "/assets/images/loona-play-ribbon.jpg",
   "tags": [
     "streaming",
     "movies",
@@ -9,41 +9,41 @@
     "mobile player",
     "offline downloads"
   ],
-  "author": "StreamFlix",
+  "author": "Loona",
   "robots": "index,follow",
   "canonical": "/",
   "structuredData": {
     "@context": "https://schema.org",
     "@type": "WebApplication",
-    "name": "StreamFlix Mobile",
+    "name": "Loona Streaming",
     "description": "Stream movies and series with live discovery carousels, Netflix-style search grid, offline OPFS downloads, and custom fullscreen landscape player.",
     "applicationCategory": "EntertainmentApplication",
     "operatingSystem": "Web",
-    "image": "/assets/images/witcher-bg.png"
+    "image": "/assets/images/loona-play-ribbon.jpg"
   },
   "pages": {
     "/": {
-      "title": "StreamFlix Mobile — Unlimited Movies & Series",
+      "title": "Loona — Unlimited Movies & Series",
       "description": "Unlimited offer of movies, series & programs. Watch anytime, anywhere on mobile and desktop.",
-      "image": "/assets/images/witcher-bg.png",
+      "image": "/assets/images/loona-play-ribbon.jpg",
       "canonical": "/"
     },
     "/profiles.html": {
-      "title": "Who's Watching? — StreamFlix Mobile",
+      "title": "Who's Watching? — Loona",
       "description": "Select or switch viewer profiles with synced saved lists and watch progress.",
-      "image": "/assets/images/witcher-bg.png",
+      "image": "/assets/images/loona-play-ribbon.jpg",
       "canonical": "/profiles.html"
     },
     "/browse.html": {
-      "title": "Browse Movies & Shows — StreamFlix Mobile",
+      "title": "Browse Movies & Shows — Loona",
       "description": "Explore featured series and films, Top 10 rankings, category carousels, search grid, and offline OPFS downloads.",
-      "image": "/assets/images/witcher-bg.png",
+      "image": "/assets/images/loona-play-ribbon.jpg",
       "canonical": "/browse.html"
     },
     "/play.html": {
-      "title": "Watch — StreamFlix Mobile",
+      "title": "Watch — Loona",
       "description": "Custom landscape fullscreen player with aspect-mode switcher, episode selector, OPFS offline playback, and resume recovery.",
-      "image": "/assets/images/witcher-bg.png",
+      "image": "/assets/images/loona-play-ribbon.jpg",
       "canonical": "/play.html"
     }
   }

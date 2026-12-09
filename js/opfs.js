@@ -203,11 +203,15 @@
 
     if (rec.streamUrl && /^https?:\/\//i.test(rec.streamUrl) && fileHandle) {
       try {
+        var fetchUrl = rec.streamUrl;
+        if (fetchUrl.indexOf('/api/stream?url=') === -1 && fetchUrl.indexOf('localhost') === -1) {
+          fetchUrl = 'https://movies-worker.codalchemy.workers.dev/api/stream?url=' + encodeURIComponent(fetchUrl);
+        }
         var reqHeaders = {};
         if (resumeOffset > 0 && rec.mode === 'opfs-video') {
           reqHeaders.Range = 'bytes=' + resumeOffset + '-';
         }
-        var res = await fetch(rec.streamUrl, {
+        var res = await fetch(fetchUrl, {
           headers: reqHeaders,
           signal: ctrl.signal,
         });
