@@ -170,6 +170,9 @@
   var railNewReleases = document.getElementById('railNewReleases');
   var railAnimation = document.getElementById('railAnimation');
   var railAction = document.getElementById('railAction');
+  var railRomance = document.getElementById('railRomance');
+  var railThriller = document.getElementById('railThriller');
+  var railComedy = document.getElementById('railComedy');
 
   var tabBtns = Array.from(document.querySelectorAll('.home-tab-btn'));
   var catCards = Array.from(document.querySelectorAll('.cat-card'));
@@ -2130,6 +2133,10 @@
       Api.fetchFeed('action'),
       Api.fetchFeed('animation'),
       Api.fetchFeed('movies'),
+      Api.fetchFeed('tv-series'),
+      Api.fetchFeed('romance'),
+      Api.fetchFeed('thriller'),
+      Api.fetchFeed('comedy'),
       Api.fetchHeroSpotlightByQueries(HERO_SPOTLIGHT_QUERIES),
     ]);
 
@@ -2138,7 +2145,11 @@
     var action = results[2].status === 'fulfilled' ? results[2].value : [];
     var animation = results[3].status === 'fulfilled' ? results[3].value : [];
     var movies = results[4].status === 'fulfilled' ? results[4].value : [];
-    var spotlight = results[5].status === 'fulfilled' ? results[5].value : [];
+    var tvSeries = results[5].status === 'fulfilled' ? results[5].value : [];
+    var romance = results[6].status === 'fulfilled' ? results[6].value : [];
+    var thriller = results[7].status === 'fulfilled' ? results[7].value : [];
+    var comedy = results[8].status === 'fulfilled' ? results[8].value : [];
+    var spotlight = results[9].status === 'fulfilled' ? results[9].value : [];
 
     var combinedHero = [FEATURED_CATALOG.witcher].concat(spotlight);
     if (combinedHero.length > 1) {
@@ -2150,8 +2161,11 @@
     }
 
     updateFilteredCategoryRail();
-    renderTop10Rail(railTop10, latest.length ? latest : movies);
+    renderTop10Rail(railTop10, tvSeries);
     renderPosterRail(railHorror, horror, 'year');
+    renderPosterRail(railRomance, romance, 'year');
+    renderPosterRail(railThriller, thriller, 'year');
+    renderPosterRail(railComedy, comedy, 'year');
 
     var releases2026 = Normalizer.applyFilters(movies.concat(latest), '2026', 'all');
     renderWideRail(railNewReleases, Normalizer.deduplicateItems(releases2026));
