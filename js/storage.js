@@ -134,20 +134,54 @@
     return {};
   }
 
+  var LEGACY_MOCK_IDS = { witcher: true, stocks: true, interior: true };
+
+  function sanitizeImageUrl(url) {
+    if (StreamFlix.Normalizer && StreamFlix.Normalizer.cleanImageUrl) {
+      return StreamFlix.Normalizer.cleanImageUrl(url);
+    }
+    if (!url || typeof url !== 'string') return '';
+    if (/(?:^|\/)(?:witcher-bg|geralt-popout|cw-witcher|cw-stocks|cw-interior|ep-witcher-1)\.png(?:$|\?)/i.test(url)) {
+      return '';
+    }
+    return url;
+  }
+
+  function sanitizeCachedEntry(entry) {
+    if (!entry || typeof entry !== 'object') return null;
+    if (LEGACY_MOCK_IDS[entry.id] && (!entry.url || /the-witcher-s04/i.test(entry.url) && entry.poster && /witcher-bg/i.test(entry.poster))) {
+      return null;
+    }
+    if (LEGACY_MOCK_IDS[entry.id] && !entry.url) return null;
+    entry.poster = sanitizeImageUrl(entry.poster);
+    entry.bg = sanitizeImageUrl(entry.bg);
+    if (entry.thumb !== undefined) entry.thumb = sanitizeImageUrl(entry.thumb);
+    return entry;
+  }
+
   function loadWatchMap(profileKey) {
     var key = WATCH_PREFIX + (profileKey || 'default');
     var parsed = readJson(key, null);
     if (parsed && typeof parsed === 'object') {
-      // Purge any legacy residual mock watch entries
-      if (parsed.stocks && parsed.stocks.percent === 88 && parsed.stocks.durationSec === 900) {
-        delete parsed.stocks;
-      }
-      if (parsed.interior && parsed.interior.percent === 42 && parsed.interior.durationSec === 900) {
-        delete parsed.interior;
-      }
-      if (parsed.witcher && parsed.witcher.percent === 74 && parsed.witcher.durationSec === 1200) {
-        delete parsed.witcher;
-      }
+      var changed = false;
+      Object.keys(parsed).forEach(function (id) {
+        var entry = parsed[id];
+        if (!entry || (LEGACY_MOCK_IDS[id] && (!entry.url || !entry.poster || /witcher-bg|cw-witcher|cw-stocks|cw-interior/i.test(entry.poster + (entry.thumb || ''))))) {
+          delete parsed[id];
+          changed = true;
+          return;
+        }
+        var cleanPoster = sanitizeImageUrl(entry.poster);
+        var cleanBg = sanitizeImageUrl(entry.bg);
+        var cleanThumb = sanitizeImageUrl(entry.thumb);
+        if (cleanPoster !== entry.poster || cleanBg !== entry.bg || cleanThumb !== entry.thumb) {
+          entry.poster = cleanPoster;
+          entry.bg = cleanBg;
+          entry.thumb = cleanThumb;
+          changed = true;
+        }
+      });
+      if (changed) writeJson(key, parsed);
       return parsed;
     }
     return {};
@@ -161,7 +195,14 @@
   function loadSavedSet(profileKey) {
     var key = SAVED_PREFIX + (profileKey || 'default');
     var arr = readJson(key, null);
-    return Array.isArray(arr) ? new Set(arr) : new Set();
+    if (!Array.isArray(arr)) return new Set();
+    var filtered = arr.filter(function (id) {
+      return !LEGACY_MOCK_IDS[id];
+    });
+    if (filtered.length !== arr.length) {
+      writeJson(key, filtered);
+    }
+    return new Set(filtered);
   }
 
   function persistSavedSet(profileKey, savedSet) {
@@ -202,10 +243,10 @@
       cleanTitle: item.cleanTitle || prev.cleanTitle,
       displayTitle: item.displayTitle || prev.displayTitle,
       kicker: item.kicker || prev.kicker,
-      poster: item.poster || prev.poster,
-      bg: item.bg || prev.bg,
+      poster: sanitizeImageUrl(item.poster) || sanitizeImageUrl(prev.poster),
+      bg: sanitizeImageUrl(item.bg) || sanitizeImageUrl(prev.bg),
       url: item.url || prev.url,
-      year: item.year || prev.year,
+      year: item.year || prev.year || null,
       mediaType: item.mediaType || prev.mediaType,
       seasonNumber: item.seasonNumber || prev.seasonNumber,
       availableSeasons: item.availableSeasons || prev.availableSeasons,
@@ -231,7 +272,7 @@
   function lookupCachedTitle(id) {
     if (!id) return null;
     var cache = readJson(STORAGE_TITLE_CACHE, {});
-    return cache && cache[id] ? cache[id] : null;
+    return cache && cache[id] ? sanitizeCachedEntry(cache[id]) : null;
   }
 
   function normalizeUrlPath(raw) {
@@ -251,7 +292,7 @@
     if (!cache || typeof cache !== 'object') return null;
     var list = Object.values(cache);
     for (var i = 0; i < list.length; i++) {
-      var it = list[i];
+      var it = sanitizeCachedEntry(list[i]);
       if (!it) continue;
       if (normalizeUrlPath(it.url) === target) return it;
       if (it.seasonUrls && typeof it.seasonUrls === 'object') {
@@ -285,7 +326,7 @@
       prev.episodeLabel ||
       (item.mediaType === 'series'
         ? 'S' + epSeason + ' • E' + (epIdx + 1)
-        : (item.year || 2026) + ' Film');
+        : (item.year ? item.year + ' Film' : 'Film'));
 
     var epProgressMap = Object.assign({}, prev.episodes || {});
     epProgressMap['s' + epSeason + '-e' + epIdx] = pct;
@@ -295,11 +336,11 @@
       cleanTitle: item.cleanTitle || prev.cleanTitle || item.id,
       displayTitle: item.displayTitle || prev.displayTitle || (item.cleanTitle || '').toUpperCase(),
       kicker: item.kicker || prev.kicker || (item.mediaType === 'series' ? 'SERIES' : 'FILM'),
-      thumb: prev.thumb || (item.id === 'witcher' ? './public/assets/images/cw-witcher.png' : item.poster),
-      poster: item.poster || prev.poster,
-      bg: item.bg || prev.bg,
+      thumb: sanitizeImageUrl(prev.thumb) || sanitizeImageUrl(item.poster),
+      poster: sanitizeImageUrl(item.poster) || sanitizeImageUrl(prev.poster),
+      bg: sanitizeImageUrl(item.bg) || sanitizeImageUrl(prev.bg),
       url: item.url || prev.url,
-      year: item.year || prev.year || 2026,
+      year: item.year || prev.year || null,
       mediaType: item.mediaType || prev.mediaType || 'movie',
       seasonInfo: item.seasonInfo || prev.seasonInfo,
       category: item.category || prev.category,

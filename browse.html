@@ -3,15 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>The Witcher — StreamFlix Mobile</title>
+    <title>Browse — StreamFlix Mobile</title>
     <meta
       name="description"
-      content="Stream live movies, series, horror, action, and K-dramas across 7 curated carousels with smooth detail transitions."
+      content="Stream live movies, series, horror, action, and K-dramas across curated carousels with smooth detail transitions."
     />
-    <meta property="og:title" content="The Witcher — StreamFlix Mobile" />
+    <meta property="og:title" content="Browse — StreamFlix Mobile" />
     <meta
       property="og:description"
-      content="Action · Supernatural · Mysterious — Watch now on StreamFlix Mobile."
+      content="Stream live movies and series on StreamFlix Mobile."
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -36,11 +36,6 @@
   <body>
     <main class="browse-canvas">
       <div class="phone-stage" id="phoneStage">
-        <!-- 3D Pop-Out Geralt Hair & Sword Layer (rises above top bezel on Detail Frame) -->
-        <div class="geralt-popout" id="geraltPopout" aria-hidden="true">
-          <img src="./public/assets/images/geralt-popout.png" alt="" />
-        </div>
-
         <section class="phone-shell" aria-label="Streaming browse and detail view">
           <!-- Pinned Frame 1 Top Navigation Bar -->
           <header class="home-topbar" id="homeTopbar">
@@ -66,22 +61,43 @@
                FRAME 1: SCROLLABLE HOME VIEWPORT WITH 7 LIVE API CAROUSELS
                ================================================================ -->
           <div class="home-scroll" id="homeScroll">
-            <section class="home-hero-section">
+            <section class="home-hero-section is-loading" id="homeHeroSection">
               <div
                 class="hero-backdrop"
                 id="heroBackdrop"
                 role="button"
                 tabindex="0"
-                aria-label="Open title details"
+                aria-label="Open featured title details"
               >
                 <img
                   class="hero-backdrop-img"
                   id="heroBackdropImg"
-                  src="./public/assets/images/witcher-bg.png"
-                  alt="The Witcher featured artwork"
+                  alt=""
+                  referrerpolicy="no-referrer"
                 />
                 <div class="hero-top-vignette" aria-hidden="true"></div>
                 <div class="hero-bottom-scrim" aria-hidden="true"></div>
+              </div>
+
+              <!-- Honest Hero Skeleton State (glassmorphic poster + peeling circle + text bars, non-pulsing) -->
+              <div class="hero-skeleton-layer" id="heroSkeletonLayer" aria-hidden="true">
+                <div class="hero-skeleton-poster">
+                  <span class="peel-circle">
+                    <svg viewBox="0 0 24 24" fill="none">
+                      <circle class="peel-track" cx="12" cy="12" r="9.5"></circle>
+                      <circle class="peel-arc" cx="12" cy="12" r="9.5"></circle>
+                    </svg>
+                  </span>
+                </div>
+                <div class="hero-skeleton-copy">
+                  <div class="sk-bar sk-bar-kicker"></div>
+                  <div class="sk-bar sk-bar-hero-title"></div>
+                  <div class="sk-bar sk-bar-genres"></div>
+                  <div class="hero-skeleton-actions">
+                    <div class="sk-bar sk-bar-btn"></div>
+                    <div class="sk-bar sk-bar-btn"></div>
+                  </div>
+                </div>
               </div>
 
               <div class="hero-info-block">
@@ -91,21 +107,15 @@
                     <path d="M19.4 0H28V48.2L19.4 50V0Z" fill="#B20710" />
                     <path d="M0 0H8.8L28 48.2L19.2 50L0 0Z" fill="#E30913" />
                   </svg>
-                  <span id="heroKickerLabel">SERIES</span>
+                  <span id="heroKickerLabel"></span>
                 </div>
 
-                <h1 class="hero-title" id="heroTitle">THE WITCHER</h1>
+                <h1 class="hero-title" id="heroTitle"></h1>
 
-                <div class="hero-genres" id="heroGenres">
-                  <span>Action</span>
-                  <span class="genre-dot" aria-hidden="true"></span>
-                  <span>Supernatural</span>
-                  <span class="genre-dot" aria-hidden="true"></span>
-                  <span>Mysterious</span>
-                </div>
+                <div class="hero-genres" id="heroGenres"></div>
 
                 <div class="hero-actions">
-                  <button type="button" class="action-play-btn" id="heroPlayBtn">
+                  <button type="button" class="action-play-btn" id="heroPlayBtn" disabled>
                     <svg
                       viewBox="0 0 24 24"
                       fill="none"
@@ -119,7 +129,7 @@
                     <span>Play</span>
                   </button>
 
-                  <button type="button" class="action-save-btn" id="heroSaveBtn">
+                  <button type="button" class="action-save-btn" id="heroSaveBtn" disabled>
                     <svg
                       viewBox="0 0 24 24"
                       fill="none"
@@ -137,14 +147,9 @@
               </div>
             </section>
 
-            <!-- 7 Curated Carousels (Initial fold preserved 1:1, live feeds loaded into rails) -->
+            <!-- Curated Carousels (Honest image + text skeletons until live catalog resolves) -->
             <div class="home-carousels-wrap">
-              <div class="hero-dots" id="heroDots" role="tablist" aria-label="Featured titles">
-                <button type="button" class="hero-dot is-active" data-slide="0" aria-label="Slide 1"></button>
-                <button type="button" class="hero-dot" data-slide="1" aria-label="Slide 2"></button>
-                <button type="button" class="hero-dot" data-slide="2" aria-label="Slide 3"></button>
-                <button type="button" class="hero-dot" data-slide="3" aria-label="Slide 4"></button>
-              </div>
+              <div class="hero-dots" id="heroDots" role="tablist" aria-label="Featured titles"></div>
 
               <!-- Carousel 1: Continue watching -->
               <section class="carousel-section" aria-label="Continue watching">
@@ -163,9 +168,9 @@
                   <span class="section-sub">Ranked</span>
                 </div>
                 <div class="rail-scroller" id="railTop10">
-                  <div class="skeleton-card"></div>
-                  <div class="skeleton-card"></div>
-                  <div class="skeleton-card"></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div></div>
                 </div>
               </section>
 
@@ -176,9 +181,9 @@
                   <span class="section-sub">Live catalog</span>
                 </div>
                 <div class="rail-scroller" id="railRomance">
-                  <div class="skeleton-card"></div>
-                  <div class="skeleton-card"></div>
-                  <div class="skeleton-card"></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
                 </div>
               </section>
 
@@ -188,9 +193,9 @@
                   <span class="section-sub">Live catalog</span>
                 </div>
                 <div class="rail-scroller" id="railThriller">
-                  <div class="skeleton-card"></div>
-                  <div class="skeleton-card"></div>
-                  <div class="skeleton-card"></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
                 </div>
               </section>
 
@@ -200,9 +205,9 @@
                   <span class="section-sub">Live catalog</span>
                 </div>
                 <div class="rail-scroller" id="railComedy">
-                  <div class="skeleton-card"></div>
-                  <div class="skeleton-card"></div>
-                  <div class="skeleton-card"></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
                 </div>
               </section>
 
@@ -213,9 +218,9 @@
                   <span class="section-sub">Live catalog</span>
                 </div>
                 <div class="rail-scroller" id="railHorror">
-                  <div class="skeleton-card"></div>
-                  <div class="skeleton-card"></div>
-                  <div class="skeleton-card"></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
                 </div>
               </section>
 
@@ -223,11 +228,11 @@
               <section class="carousel-section" aria-label="New Releases">
                 <div class="carousel-header">
                   <h2 class="section-heading">New Releases</h2>
-                  <span class="section-sub">2026</span>
+                  <span class="section-sub">Latest</span>
                 </div>
                 <div class="rail-scroller" id="railNewReleases">
-                  <div class="skeleton-card"></div>
-                  <div class="skeleton-card"></div>
+                  <div class="skeleton-card is-wide"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
+                  <div class="skeleton-card is-wide"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
                 </div>
               </section>
 
@@ -237,9 +242,9 @@
                   <h2 class="section-heading">Animated &amp; Family</h2>
                 </div>
                 <div class="rail-scroller" id="railAnimation">
-                  <div class="skeleton-card"></div>
-                  <div class="skeleton-card"></div>
-                  <div class="skeleton-card"></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
                 </div>
               </section>
 
@@ -249,9 +254,9 @@
                   <h2 class="section-heading">Action &amp; Thrillers</h2>
                 </div>
                 <div class="rail-scroller" id="railAction">
-                  <div class="skeleton-card"></div>
-                  <div class="skeleton-card"></div>
-                  <div class="skeleton-card"></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
                 </div>
               </section>
             </div>
@@ -310,10 +315,10 @@
               <section class="detail-hero-section">
                 <div class="detail-hero-wrap">
                   <img
-                    class="detail-hero-img is-popout-witcher"
+                    class="detail-hero-img"
                     id="detailHeroImg"
-                    src="./public/assets/images/witcher-bg.png"
-                    alt="Title artwork"
+                    alt=""
+                    referrerpolicy="no-referrer"
                   />
                   <div class="detail-hero-scrim" aria-hidden="true"></div>
                 </div>
@@ -325,18 +330,12 @@
                       <path d="M19.4 0H28V48.2L19.4 50V0Z" fill="#B20710" />
                       <path d="M0 0H8.8L28 48.2L19.2 50L0 0Z" fill="#E30913" />
                     </svg>
-                    <span id="detailKickerLabel">SERIES</span>
+                    <span id="detailKickerLabel"></span>
                   </div>
 
-                  <h2 class="hero-title" id="detailTitle">THE WITCHER</h2>
+                  <h2 class="hero-title" id="detailTitle"></h2>
 
-                  <div class="hero-genres" id="detailGenres">
-                    <span>Action</span>
-                    <span class="genre-dot" aria-hidden="true"></span>
-                    <span>Supernatural</span>
-                    <span class="genre-dot" aria-hidden="true"></span>
-                    <span>Mysterious</span>
-                  </div>
+                  <div class="hero-genres" id="detailGenres"></div>
 
                   <button type="button" class="detail-play-btn" id="detailPlayBtn">
                     <svg
@@ -365,8 +364,8 @@
                       <path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5" />
                       <path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" />
                     </svg>
-                    <span id="detailDownloadLabel">Download S1 • E1</span>
-                    <span class="cta-size-tag" id="detailDownloadSize">~60 MB</span>
+                    <span id="detailDownloadLabel">Download</span>
+                    <span class="cta-size-tag" id="detailDownloadSize"></span>
                   </button>
                 </div>
               </section>
@@ -380,20 +379,18 @@
                 </div>
 
                 <h3 class="detail-about-heading">About</h3>
-                <p class="detail-synopsis" id="detailSynopsis">
-                  Geralt of Rivia, a solitary monster hunter, struggles to find his place in a world where people often prove more wicked than beasts.
-                </p>
+                <p class="detail-synopsis" id="detailSynopsis"></p>
+                <div class="meta-skeleton-lines" id="detailSynopsisSkeleton" hidden aria-hidden="true">
+                  <div class="sk-bar sk-syn-1"></div>
+                  <div class="sk-bar sk-syn-2"></div>
+                  <div class="sk-bar sk-syn-3"></div>
+                </div>
 
-                <div class="detail-meta-row">
-                  <span class="meta-match" id="detailMatch">98% Match</span>
-                  <span class="meta-sep">|</span>
-                  <span class="meta-item" id="detailYear">2021</span>
-                  <span class="meta-sep">|</span>
-                  <span class="meta-item" id="detailSeasons">2 Seasons</span>
-                  <span class="meta-sep">|</span>
-                  <span class="meta-item" id="detailRating">16+</span>
-                  <span class="meta-sep">|</span>
-                  <span class="meta-hd">HD</span>
+                <div class="detail-meta-row" id="detailMetaRow">
+                  <span class="meta-match" id="detailMatch"></span>
+                  <span class="meta-item" id="detailYear"></span>
+                  <span class="meta-item" id="detailSeasons"></span>
+                  <span class="meta-item" id="detailRating"></span>
                 </div>
 
                 <div class="season-bar">

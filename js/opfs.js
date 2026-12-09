@@ -47,12 +47,32 @@
     }
   } catch (_) {}
 
+  var LEGACY_MOCK_IMG_RE = /(?:^|\/)(?:witcher-bg|geralt-popout|cw-witcher|cw-stocks|cw-interior|ep-witcher-1)\.png(?:$|\?)/i;
+
+  function cleanPosterUrl(url) {
+    if (!url || typeof url !== 'string') return '';
+    if (LEGACY_MOCK_IMG_RE.test(url)) return '';
+    if (StreamFlix.Normalizer && StreamFlix.Normalizer.cleanImageUrl) {
+      return StreamFlix.Normalizer.cleanImageUrl(url);
+    }
+    return url;
+  }
+
+  function sanitizeShowRecord(show) {
+    if (!show || typeof show !== 'object') return;
+    show.poster = cleanPosterUrl(show.poster);
+    show.bg = cleanPosterUrl(show.bg);
+  }
+
   function loadIndexLocal() {
     try {
       var raw = root.localStorage ? root.localStorage.getItem(INDEX_KEY) : null;
       if (raw) {
         var parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
+          Object.keys(parsed).forEach(function (k) {
+            sanitizeShowRecord(parsed[k]);
+          });
           db = parsed;
         }
       }
@@ -227,14 +247,16 @@
     var showId = item.id || item.showId;
     if (!showId) return null;
     var compactedSeasons = compactSeasonDownloads(item._seasonDownloads);
+    var cleanPoster = cleanPosterUrl(item.poster);
+    var cleanBg = cleanPosterUrl(item.bg) || cleanPoster;
     if (!db[showId]) {
       db[showId] = {
         showId: showId,
         title: item.cleanTitle || item.title || showId,
-        poster: item.poster || './public/assets/images/witcher-bg.png',
-        bg: item.bg || item.poster || './public/assets/images/witcher-bg.png',
+        poster: cleanPoster,
+        bg: cleanBg,
         mediaType: item.mediaType || 'movie',
-        year: item.year || 2026,
+        year: item.year || null,
         url: item.url || '',
         synopsis: item.synopsis || '',
         genres: Array.isArray(item.genres) ? item.genres.slice() : undefined,
@@ -249,8 +271,8 @@
         updatedAt: Date.now(),
       };
     } else {
-      if (item.poster) db[showId].poster = item.poster;
-      if (item.bg) db[showId].bg = item.bg;
+      if (cleanPoster) db[showId].poster = cleanPoster;
+      if (cleanBg) db[showId].bg = cleanBg;
       if (item.cleanTitle || item.title) db[showId].title = item.cleanTitle || item.title;
       if (item.url) db[showId].url = item.url;
       if (item.synopsis) db[showId].synopsis = item.synopsis;
@@ -1083,11 +1105,13 @@
     Object.keys(diskManifest).forEach(function (showId) {
       var dShow = diskManifest[showId];
       if (!dShow || !dShow.episodes) return;
+      sanitizeShowRecord(dShow);
       if (!db[showId]) {
         db[showId] = dShow;
         return;
       }
       var lShow = db[showId];
+      sanitizeShowRecord(lShow);
       if (!lShow.url && dShow.url) lShow.url = dShow.url;
       if (!lShow.synopsis && dShow.synopsis) lShow.synopsis = dShow.synopsis;
       if (!lShow.genres && dShow.genres) lShow.genres = dShow.genres;

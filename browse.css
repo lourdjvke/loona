@@ -91,33 +91,6 @@ a {
   box-shadow: 0 32px 76px rgba(24, 34, 38, 0.28);
 }
 
-/* Geralt 3D Pop-Out Cutout above top bezel on Detail Frame */
-.geralt-popout {
-  position: absolute;
-  top: -21.5cqw;
-  left: 0;
-  width: 100%;
-  z-index: 45;
-  pointer-events: none;
-  opacity: 0;
-  transform: translate3d(0, 14cqw, 0) scale(0.86);
-  transform-origin: center bottom;
-  transition:
-    opacity 360ms var(--ease-morph),
-    transform 520ms var(--ease-morph);
-}
-
-.geralt-popout img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.phone-stage.is-detail .geralt-popout {
-  opacity: 1;
-  transform: translate3d(0, 0, 0) scale(1);
-}
-
 @media (max-width: 540px) {
   html,
   body {
@@ -142,10 +115,6 @@ a {
     min-height: 100dvh;
     border-radius: 0;
     box-shadow: none;
-  }
-
-  .geralt-popout {
-    display: none;
   }
 }
 
@@ -318,9 +287,87 @@ a {
   object-fit: cover;
   object-position: center top;
   display: block;
+  color: #8e8e96;
+  font-size: 3cqw;
   transform: translate3d(0, 20cqw, 0) scale(0.83);
   transform-origin: center top;
   transition: transform 520ms var(--ease-morph), opacity 280ms var(--ease-morph);
+}
+
+.home-hero-section.is-loading .hero-backdrop-img,
+.home-hero-section.is-loading .hero-info-block {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hero-skeleton-layer {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  padding: 22cqw 4.8cqw 4.5cqw;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.home-hero-section.is-loading .hero-skeleton-layer {
+  display: flex;
+}
+
+.hero-skeleton-poster {
+  flex: 1;
+  margin-bottom: 4cqw;
+  border-radius: 3.4cqw;
+  background: rgba(18, 18, 22, 0.28);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+}
+
+.hero-skeleton-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2cqw;
+}
+
+.hero-skeleton-actions {
+  margin-top: 2cqw;
+  display: flex;
+  gap: 3cqw;
+}
+
+.sk-bar {
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 1.4cqw;
+}
+
+.sk-bar-kicker {
+  width: 24%;
+  height: 2.6cqw;
+}
+
+.sk-bar-hero-title {
+  width: 72%;
+  height: 8.6cqw;
+  border-radius: 2cqw;
+}
+
+.sk-bar-genres {
+  width: 56%;
+  height: 3cqw;
+}
+
+.sk-bar-btn {
+  flex: 1 1 50%;
+  height: 11.4cqw;
+  min-height: 40px;
+  border-radius: 2.8cqw;
 }
 
 .hero-backdrop-img.is-fading {
@@ -982,9 +1029,17 @@ a {
   position: relative;
   flex: 0 0 28.5cqw;
   width: 28.5cqw;
+  display: flex;
+  flex-direction: column;
+  gap: 1.4cqw;
+}
+
+.skeleton-thumb {
+  position: relative;
+  width: 28.5cqw;
   height: 40.6cqw;
   border-radius: 2.8cqw;
-  background: rgba(14, 14, 18, 0.24);
+  background: rgba(14, 14, 18, 0.26);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border: 1px solid rgba(255, 255, 255, 0.06);
@@ -994,7 +1049,7 @@ a {
   font-size: 22px;
 }
 
-.skeleton-card::after {
+.skeleton-thumb::after {
   content: '';
   width: 1em;
   height: 1em;
@@ -1003,6 +1058,124 @@ a {
   border-top-color: #ff2e4c;
   border-right-color: #00d9ff;
   animation: peelSpin 1s linear infinite, peelBorderSpectrum 2.4s linear infinite;
+}
+
+.skeleton-card.is-wide {
+  flex: 0 0 54cqw;
+  width: 54cqw;
+}
+
+.skeleton-card.is-wide .skeleton-thumb {
+  width: 54cqw;
+  height: 30cqw;
+  border-radius: 3.2cqw;
+}
+
+.sk-card-title {
+  width: 82%;
+  height: 2.7cqw;
+}
+
+.sk-card-meta {
+  width: 54%;
+  height: 2.1cqw;
+}
+
+.grid-skeleton-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1cqw;
+}
+
+.grid-skeleton-card .skeleton-thumb {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+  border-radius: 2.2cqw;
+}
+
+.meta-skeleton-lines {
+  margin-top: 1.8cqw;
+  display: flex;
+  flex-direction: column;
+  gap: 1.4cqw;
+}
+
+.meta-skeleton-lines[hidden] {
+  display: none;
+}
+
+.sk-syn-1 {
+  width: 100%;
+  height: 2.7cqw;
+}
+
+.sk-syn-2 {
+  width: 92%;
+  height: 2.7cqw;
+}
+
+.sk-syn-3 {
+  width: 64%;
+  height: 2.7cqw;
+}
+
+.skeleton-ep-row {
+  display: flex;
+  align-items: center;
+  gap: 3.2cqw;
+  padding: 0.4cqw 0;
+}
+
+.skeleton-ep-thumb {
+  flex-shrink: 0;
+  width: 32cqw;
+  height: 18.5cqw;
+  border-radius: 2cqw;
+  background: rgba(14, 14, 18, 0.28);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+}
+
+.skeleton-ep-thumb::after {
+  content: '';
+  width: 1em;
+  height: 1em;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-top-color: #ff2e4c;
+  border-right-color: #00d9ff;
+  animation: peelSpin 1s linear infinite, peelBorderSpectrum 2.4s linear infinite;
+}
+
+.skeleton-ep-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.4cqw;
+}
+
+/* Native Broken Image Legibility (honest representation, zero fake thumbnail substitution) */
+.cw-thumb img,
+.poster-frame img,
+.rank-poster img,
+.wide-thumb img,
+.family-thumb img,
+.grid-poster-frame img,
+.episode-thumb img,
+.dl-poster-thumb img,
+.detail-hero-img {
+  color: #8e8e96;
+  font-size: 2.3cqw;
+  line-height: 1.3;
+  word-break: break-word;
 }
 
 /* Shared Glassmorphic Translucent-Blur Overlay & 1em Peeling Circle */
@@ -1213,10 +1386,6 @@ a {
   transform: translate3d(0, 14cqw, 0) scale(0.86);
   transform-origin: center top;
   transition: transform 540ms var(--ease-morph);
-}
-
-.detail-hero-img.is-popout-witcher {
-  height: auto;
 }
 
 .phone-stage.is-detail .detail-hero-img {
@@ -1463,6 +1632,17 @@ a {
 .meta-match {
   color: var(--match-green);
   font-weight: 600;
+}
+
+.meta-match:empty,
+.meta-item:empty {
+  display: none;
+}
+
+.detail-meta-row > span:not(:empty) + span:not(:empty)::before {
+  content: '|';
+  color: #3d3d3d;
+  margin-right: 2.2cqw;
 }
 
 .meta-sep {

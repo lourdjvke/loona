@@ -86,32 +86,26 @@
     return Math.round(val * mult);
   }
 
-  /**
-   * Estimates realistic file size in bytes when external hosts omit CORS Content-Length
-   * and API size_human literally states "HD Direct Link".
-   */
-  function estimateEpisodeBytes(dl, item) {
-    var quality = String((dl && dl.quality) || '').toLowerCase();
-    var format = String((dl && dl.format) || '').toLowerCase();
-    var titleHint = String((item && (item.rawTitle || item.cleanTitle || item.slug)) || '').toLowerCase();
-    var isSeries = (item && item.mediaType === 'series') || (dl && dl.isMovie === false);
-    var isShortAnim =
-      /animation|anime|cartoon|superman|batman|miraculous|spongebob|avatar/i.test(titleHint);
+  var BROKEN_IMAGE_SRC = 'about:invalid';
+  var LEGACY_MOCK_IMG_RE = /(?:^|\/)(?:witcher-bg|geralt-popout|cw-witcher|cw-stocks|cw-interior|ep-witcher-1)\.png(?:$|\?)/i;
 
-    var mb;
-    if (!isSeries) {
-      mb = quality.indexOf('720') !== -1 ? 320 : format === 'mp4' ? 680 : 420;
-    } else if (isShortAnim) {
-      mb = format === 'mp4' ? 110 : 52;
-    } else {
-      mb = quality.indexOf('720') !== -1 ? 125 : format === 'mp4' ? 240 : 165;
+  function cleanImageUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return '';
+    var trimmed = rawUrl.trim();
+    if (!trimmed || trimmed === BROKEN_IMAGE_SRC || LEGACY_MOCK_IMG_RE.test(trimmed)) return '';
+    if (trimmed.indexOf('./assets/') === 0) {
+      return './public/assets/' + trimmed.slice('./assets/'.length);
     }
-    return mb * 1024 * 1024;
+    return trimmed;
+  }
+
+  function toImgSrc(rawUrl) {
+    return cleanImageUrl(rawUrl) || BROKEN_IMAGE_SRC;
   }
 
   /**
-   * Resolves a human-readable download size string (exact when known, else ~est).
-   * Always returns a concrete size label so the user is never surprised.
+   * Resolves a human-readable download size string ONLY from real recorded/probed/API bytes.
+   * Returns an empty label when byte size is genuinely unknown.
    */
   function resolveDownloadSizeInfo(dl, item, opfsRec, probedBytes) {
     if (opfsRec && opfsRec.totalBytes > 4096 && (opfsRec.mode === 'opfs-video' || opfsRec.mode === 'idb-video')) {
@@ -138,10 +132,9 @@
         isExact: true,
       };
     }
-    var estBytes = estimateEpisodeBytes(dl, item);
     return {
-      bytes: estBytes,
-      label: '~' + formatBytes(estBytes),
+      bytes: 0,
+      label: '',
       isExact: false,
     };
   }
@@ -323,10 +316,7 @@
       .replace(/[^a-z0-9]+/g, '')
       .trim();
 
-    var poster = (raw && raw.poster) || './public/assets/images/witcher-bg.png';
-    if (poster.indexOf('./assets/') === 0) {
-      poster = './public/assets/' + poster.slice('./assets/'.length);
-    }
+    var poster = cleanImageUrl(raw && raw.poster);
     var isTmdb = poster.indexOf('image.tmdb.org') !== -1;
     var itemUrl = (raw && raw.url) || (slug ? '/api/URL/' + slug + '?source=' + source : '');
     var resolvedSeason = seasonNumber || (isSeries ? 1 : null);
@@ -339,7 +329,7 @@
           url: itemUrl,
           source: source,
           sourceName: (raw && raw.source_name) || '',
-          year: year || 2026,
+          year: year || null,
           poster: poster,
           rawTitle: rawDecoded,
         },
@@ -351,7 +341,7 @@
       dedupeKey: dedupeKey,
       cleanTitle: clean,
       rawTitle: rawDecoded,
-      year: year || 2026,
+      year: year || null,
       mediaType: isSeries ? 'series' : 'movie',
       kicker: isSeries ? 'SERIES' : 'FILM',
       seasonNumber: resolvedSeason,
@@ -375,7 +365,7 @@
               source: source,
               sourceName: (raw && raw.source_name) || '',
               seasonNumber: resolvedSeason,
-              year: year || 2026,
+              year: year || null,
             },
           ]
         : [],
@@ -511,6 +501,9 @@
   }
 
   StreamFlix.Normalizer = {
+    BROKEN_IMAGE_SRC: BROKEN_IMAGE_SRC,
+    cleanImageUrl: cleanImageUrl,
+    toImgSrc: toImgSrc,
     decodeEntities: decodeEntities,
     escapeHtml: escapeHtml,
     isGarbageSynopsis: isGarbageSynopsis,
@@ -518,7 +511,6 @@
     formatTime: formatTime,
     formatBytes: formatBytes,
     parseSizeStringToBytes: parseSizeStringToBytes,
-    estimateEpisodeBytes: estimateEpisodeBytes,
     resolveDownloadSizeInfo: resolveDownloadSizeInfo,
     parseSeasonEpisode: parseSeasonEpisode,
     normalizeEpisodeLabel: normalizeEpisodeLabel,

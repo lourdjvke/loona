@@ -30,10 +30,10 @@
   <body data-page="play">
     <main class="browse-canvas play-canvas">
       <div class="phone-stage">
-        <section class="phone-shell play-shell" aria-label="Video player and title details">
+        <section class="phone-shell play-shell is-loading" aria-label="Video player and title details">
           <!-- PINNED TOP MOVIEBOX / NETFLIX CUSTOM VIDEO PLAYER -->
           <div class="cinema-player" id="cinemaPlayer">
-            <img class="cinema-poster" id="playPosterBackdrop" src="./public/assets/images/witcher-bg.png" alt="" />
+            <img class="cinema-poster" id="playPosterBackdrop" alt="" referrerpolicy="no-referrer" />
             <video
               class="cinema-video"
               id="playVideo"
@@ -125,7 +125,7 @@
               <div class="cinema-time-row">
                 <span id="playElapsed">00:00</span>
                 <span class="cinema-pct" id="playPctBadge">0% watched</span>
-                <span id="playDuration">15:00</span>
+                <span id="playDuration">--:--</span>
               </div>
               <div class="cinema-scrubber-row">
                 <input
@@ -189,16 +189,12 @@
             <div class="play-title-header">
               <div class="series-kicker">
                 <img src="./public/assets/images/loona-logo.svg" alt="" class="loona-kicker-logo" aria-hidden="true" />
-                <span id="playKickerLabel">SERIES</span>
+                <span id="playKickerLabel"></span>
               </div>
 
-              <h1 class="play-main-title" id="playTitle">THE WITCHER</h1>
+              <h1 class="play-main-title" id="playTitle"></h1>
 
-              <div class="hero-genres play-genres" id="playGenres">
-                <span>Action</span>
-                <span class="genre-dot" aria-hidden="true"></span>
-                <span>Supernatural</span>
-              </div>
+              <div class="hero-genres play-genres" id="playGenres"></div>
 
               <!-- Dark Grey Download Button + Save & Share Icons -->
               <div class="play-actions-row">
@@ -207,8 +203,8 @@
                     <path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5" />
                     <path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" />
                   </svg>
-                  <span id="playDownloadLabel">Download Movie</span>
-                  <span class="cta-size-tag" id="playDownloadSize">~60 MB</span>
+                  <span id="playDownloadLabel">Download</span>
+                  <span class="cta-size-tag" id="playDownloadSize"></span>
                 </button>
 
                 <button type="button" class="play-icon-square" id="playSaveBtn" aria-label="Save to My List">
@@ -237,20 +233,18 @@
               </div>
 
               <h2 class="detail-about-heading">About</h2>
-              <p class="detail-synopsis" id="playSynopsis">
-                Loading title information and episode streams...
-              </p>
+              <p class="detail-synopsis" id="playSynopsis"></p>
+              <div class="meta-skeleton-lines" id="playSynopsisSkeleton" hidden aria-hidden="true">
+                <div class="sk-bar sk-syn-1"></div>
+                <div class="sk-bar sk-syn-2"></div>
+                <div class="sk-bar sk-syn-3"></div>
+              </div>
 
-              <div class="detail-meta-row">
-                <span class="meta-match" id="playMatch">98% Match</span>
-                <span class="meta-sep">|</span>
-                <span class="meta-item" id="playYear">2026</span>
-                <span class="meta-sep">|</span>
-                <span class="meta-item" id="playSeasons">1 Season</span>
-                <span class="meta-sep">|</span>
-                <span class="meta-item" id="playRating">16+</span>
-                <span class="meta-sep">|</span>
-                <span class="meta-hd">HD</span>
+              <div class="detail-meta-row" id="playMetaRow">
+                <span class="meta-match" id="playMatch"></span>
+                <span class="meta-item" id="playYear"></span>
+                <span class="meta-item" id="playSeasons"></span>
+                <span class="meta-item" id="playRating"></span>
               </div>
 
               <div class="season-bar">

@@ -131,10 +131,13 @@
         };
 
     var pctRaw = p.get('pct');
-    var mposter = p.get('mposter') || './public/assets/images/witcher-bg.png';
-    if (mposter.indexOf('./assets/') === 0) {
-      mposter = './public/assets/' + mposter.slice('./assets/'.length);
-    }
+    var rawPoster = p.get('mposter') || '';
+    var mposter =
+      StreamFlix.Normalizer && StreamFlix.Normalizer.cleanImageUrl
+        ? StreamFlix.Normalizer.cleanImageUrl(rawPoster)
+        : rawPoster;
+    var rawYear = p.get('myear');
+    var parsedYear = rawYear ? Number(rawYear) : null;
     var seasonRaw = p.get('season');
     var epRaw = p.get('ep');
     var epNumRaw = p.get('epNum');
@@ -152,10 +155,13 @@
       title: p.get('title') || '',
       url: p.get('url') || '',
       name: p.get('name') || '',
-      myear: Number(p.get('myear') || '2026') || 2026,
+      myear: parsedYear && isFinite(parsedYear) ? parsedYear : null,
       mtype: p.get('mtype') === 'series' ? 'series' : 'movie',
       mposter: mposter,
-      mbg: p.get('mbg') || '',
+      mbg:
+        StreamFlix.Normalizer && StreamFlix.Normalizer.cleanImageUrl
+          ? StreamFlix.Normalizer.cleanImageUrl(p.get('mbg') || '')
+          : p.get('mbg') || '',
       season: Number(seasonRaw || '1') || 1,
       hasSeasonParam: seasonRaw !== null,
       ep: Number(epRaw || '0') || 0,

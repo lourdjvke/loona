@@ -19,82 +19,8 @@
   var formatBytes = Normalizer.formatBytes;
 
   /* ========================================================================
-     1. FEATURED SEED & SPOTLIGHT QUERIES
+     1. SPOTLIGHT QUERIES & HONEST IMAGE HELPERS
      ======================================================================== */
-  var FEATURED_CATALOG = {
-    witcher: {
-      id: 'witcher',
-      cleanTitle: 'The Witcher',
-      displayTitle: 'THE WITCHER',
-      kicker: 'SERIES',
-      mediaType: 'series',
-      genres: ['Action', 'Supernatural', 'Mysterious'],
-      bg: './public/assets/images/witcher-bg.png',
-      poster: './public/assets/images/witcher-bg.png',
-      popout: true,
-      themeColor: '#b7c1c2',
-      synopsis:
-        'Geralt of Rivia, a solitary monster hunter, struggles to find his place in a world where people often prove more wicked than beasts.',
-      match: '98% Match',
-      year: 2021,
-      seasonsLabel: '2 Seasons',
-      rating: '16+',
-      url: '/api/URL/the-witcher-s04-complete-tv-series?source=1',
-      seasons: {
-        1: [
-          {chapter: 'S1 • E1', title: "The End's Beginning", thumb: './public/assets/images/ep-witcher-1.png'},
-          {chapter: 'S1 • E2', title: 'Four Marks', thumb: './public/assets/images/cw-witcher.png'},
-        ],
-        2: [
-          {chapter: 'S2 • E1', title: 'A Grain of Truth', thumb: './public/assets/images/cw-witcher.png'},
-          {chapter: 'S2 • E2', title: 'Kaer Morhen', thumb: './public/assets/images/ep-witcher-1.png'},
-        ],
-      },
-    },
-    stocks: {
-      id: 'stocks',
-      cleanTitle: 'Stocks',
-      displayTitle: 'STOCKS',
-      kicker: 'SERIES',
-      mediaType: 'series',
-      genres: ['Finance', 'Documentary', 'Drama'],
-      bg: './public/assets/images/cw-stocks.png',
-      poster: './public/assets/images/cw-stocks.png',
-      popout: false,
-      themeColor: '#060606',
-      synopsis:
-        'Inside the high-stakes trading floors and algorithmic desks where fortunes shift in milliseconds and market legends are forged.',
-      match: '94% Match',
-      year: 2023,
-      seasonsLabel: '1 Season',
-      rating: '13+',
-      seasons: {
-        1: [{chapter: 'S1 • E3', title: 'Opening Bell', thumb: './public/assets/images/cw-stocks.png'}],
-      },
-    },
-    interior: {
-      id: 'interior',
-      cleanTitle: 'Interior design',
-      displayTitle: 'INTERIOR DESIGN',
-      kicker: 'SERIES',
-      mediaType: 'series',
-      genres: ['Lifestyle', 'Architecture', 'Inspiring'],
-      bg: './public/assets/images/cw-interior.png',
-      poster: './public/assets/images/cw-interior.png',
-      popout: false,
-      themeColor: '#060606',
-      synopsis:
-        'Visionary architects and minimalist designers transform overlooked urban spaces into warm, light-filled sanctuaries.',
-      match: '96% Match',
-      year: 2024,
-      seasonsLabel: '1 Season',
-      rating: 'ALL',
-      seasons: {
-        1: [{chapter: 'S1 • E2', title: 'Nordic Light', thumb: './public/assets/images/cw-interior.png'}],
-      },
-    },
-  };
-
   var HERO_SPOTLIGHT_QUERIES = [
     'Venom',
     'M3GAN',
@@ -106,6 +32,55 @@
     'Heartbreak High',
   ];
 
+  function toImgSrc(url) {
+    return Normalizer.toImgSrc(url);
+  }
+
+  function renderRailSkeletons(container, count, isWide) {
+    if (!container) return;
+    container.innerHTML = '';
+    for (var i = 0; i < (count || 4); i++) {
+      var card = document.createElement('div');
+      card.className = 'skeleton-card' + (isWide ? ' is-wide' : '');
+      card.innerHTML =
+        '<div class="skeleton-thumb"></div>' +
+        '<div class="sk-bar sk-card-title"></div>' +
+        '<div class="sk-bar sk-card-meta"></div>';
+      container.appendChild(card);
+    }
+    container.scrollLeft = 0;
+  }
+
+  function renderEpisodeSkeletons(container, count) {
+    if (!container) return;
+    container.innerHTML = '';
+    for (var i = 0; i < (count || 3); i++) {
+      var row = document.createElement('div');
+      row.className = 'skeleton-ep-row';
+      row.innerHTML =
+        '<div class="skeleton-ep-thumb"></div>' +
+        '<div class="skeleton-ep-info">' +
+        '<div class="sk-bar sk-syn-2"></div>' +
+        '<div class="sk-bar sk-syn-3"></div>' +
+        '</div>';
+      container.appendChild(row);
+    }
+  }
+
+  function renderSearchSkeletonGrid(count) {
+    if (!searchGrid) return;
+    searchGrid.innerHTML = '';
+    for (var i = 0; i < (count || 6); i++) {
+      var card = document.createElement('div');
+      card.className = 'grid-skeleton-card';
+      card.innerHTML =
+        '<div class="skeleton-thumb"></div>' +
+        '<div class="sk-bar sk-card-title"></div>' +
+        '<div class="sk-bar sk-card-meta"></div>';
+      searchGrid.appendChild(card);
+    }
+  }
+
   /* ========================================================================
      2. DOM REFERENCES & PROFILE STATE
      ======================================================================== */
@@ -114,6 +89,7 @@
   var homeScroll = document.getElementById('homeScroll');
   var homeTopbar = document.getElementById('homeTopbar');
   var homeAvatarImg = document.getElementById('homeAvatarImg');
+  var homeHeroSection = document.getElementById('homeHeroSection');
   var heroBackdrop = document.getElementById('heroBackdrop');
   var heroBackdropImg = document.getElementById('heroBackdropImg');
   var heroInfoBlock = document.querySelector('.hero-info-block');
@@ -126,7 +102,6 @@
   var heroSaveLabel = document.getElementById('heroSaveLabel');
   var heroDotsWrap = document.getElementById('heroDots');
 
-  var geraltPopout = document.getElementById('geraltPopout');
   var detailStage = document.getElementById('detailStage');
   var detailScroll = document.getElementById('detailScroll');
   var detailTopbar = document.getElementById('detailTopbar');
@@ -147,6 +122,7 @@
   var detailShareBtn = document.getElementById('detailShareBtn');
 
   var detailSynopsis = document.getElementById('detailSynopsis');
+  var detailSynopsisSkeleton = document.getElementById('detailSynopsisSkeleton');
   var detailMatch = document.getElementById('detailMatch');
   var detailYear = document.getElementById('detailYear');
   var detailSeasons = document.getElementById('detailSeasons');
@@ -207,8 +183,8 @@
   var watchMap = Storage.loadWatchMap(profileKey);
   var savedSet = Storage.loadSavedSet(profileKey);
 
-  var homeHeroItem = FEATURED_CATALOG.witcher;
-  var activeDetailItem = FEATURED_CATALOG.witcher;
+  var homeHeroItem = null;
+  var activeDetailItem = null;
   var activeHeroSlide = 0;
   var activeTab = 'tv';
   var currentSeason = 1;
@@ -219,7 +195,7 @@
   var activePageMode = null; // null ('home') | 'search' | 'downloads'
   var selectedApiCategory = 'latest';
   var activeSearchFilterChip = 'all';
-  var heroCarouselItems = [FEATURED_CATALOG.witcher];
+  var heroCarouselItems = [];
   var heroAutoTimer = null;
   var heroFadeTimer = null;
   var toastTimer = null;
@@ -254,14 +230,14 @@
       displayTitle: String(opfsShow.title || opfsShow.showId || '').toUpperCase(),
       kicker: opfsShow.mediaType === 'series' ? 'SERIES' : 'FILM',
       mediaType: opfsShow.mediaType || 'movie',
-      poster: opfsShow.poster || './public/assets/images/witcher-bg.png',
-      bg: opfsShow.bg || opfsShow.poster || './public/assets/images/witcher-bg.png',
-      year: opfsShow.year || 2026,
+      poster: Normalizer.cleanImageUrl(opfsShow.poster),
+      bg: Normalizer.cleanImageUrl(opfsShow.bg || opfsShow.poster),
+      year: opfsShow.year || null,
       url: opfsShow.url || fallbackUrl || '',
       synopsis: opfsShow.synopsis || '',
       genres: opfsShow.genres,
-      rating: opfsShow.rating || '16+',
-      match: opfsShow.match || '97% Match',
+      rating: opfsShow.rating || '',
+      match: opfsShow.match || '',
       seasonsLabel:
         opfsShow.seasonsLabel ||
         (seasonNums.length > 1
@@ -281,7 +257,6 @@
   }
 
   function lookupTitle(id, url) {
-    if (id && FEATURED_CATALOG[id]) return FEATURED_CATALOG[id];
     if (id && Api.itemRegistry.get(id)) return Api.itemRegistry.get(id);
     if (id) {
       var cached = Storage.lookupCachedTitle(id);
@@ -315,7 +290,7 @@
       searchType: activeSearchFilterChip !== 'all' ? activeSearchFilterChip : 'all',
       detailOpen: isDetailOpen,
       item: activeDetailItem,
-      isStaticFeatured: Boolean(activeDetailItem && FEATURED_CATALOG[activeDetailItem.id]),
+      isStaticFeatured: false,
       season: currentSeason,
       ep: currentEpisodeIndex,
       epKey: activeDetailEpKey,
@@ -398,7 +373,7 @@
       btn.className = 'cw-card';
       btn.setAttribute('data-title-id', entry.id);
       var safeTitle = escapeHtml(entry.cleanTitle);
-      var safeImg = escapeHtml(entry.thumb || entry.poster || './public/assets/images/cw-witcher.png');
+      var safeImg = escapeHtml(toImgSrc(entry.thumb || entry.poster));
       var sub = entry.episodeLabel || pctRounded + '% watched';
       btn.innerHTML =
         '<div class="cw-thumb">' +
@@ -406,7 +381,7 @@
         safeImg +
         '" alt="' +
         safeTitle +
-        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./public/assets/images/cw-witcher.png\';" />' +
+        '" loading="lazy" referrerpolicy="no-referrer" />' +
         '</div>' +
         '<div class="cw-progress-track">' +
         '<div class="cw-progress-fill" style="width: ' +
@@ -495,19 +470,20 @@
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'poster-card';
-      var subText =
+      var subParts =
         subtitleMode === 'year'
-          ? item.year + ' • ' + (item.mediaType === 'series' ? 'Series' : 'Movie')
-          : item.seasonInfo || String(item.year);
+          ? [item.year, item.mediaType === 'series' ? 'Series' : 'Movie'].filter(Boolean)
+          : [item.seasonInfo || (item.year ? String(item.year) : '')].filter(Boolean);
+      var subText = subParts.join(' • ');
       var safeTitle = escapeHtml(item.cleanTitle);
-      var safePoster = escapeHtml(item.poster);
+      var safePoster = escapeHtml(toImgSrc(item.poster));
       btn.innerHTML =
         '<div class="poster-frame">' +
         '<img src="' +
         safePoster +
         '" alt="' +
         safeTitle +
-        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./public/assets/images/cw-witcher.png\';" />' +
+        '" loading="lazy" referrerpolicy="no-referrer" />' +
         '</div>' +
         '<div class="poster-title">' +
         safeTitle +
@@ -526,13 +502,18 @@
   function renderTop10Rail(container, items) {
     if (!container) return;
     container.innerHTML = '';
+    if (items.length === 0) {
+      container.innerHTML =
+        '<div class="sheet-empty" style="padding:3cqw 0;">No ranked titles available</div>';
+      return;
+    }
     items.slice(0, 10).forEach(function (item, idx) {
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'rank-card';
       btn.setAttribute('aria-label', 'Number ' + (idx + 1) + ': ' + item.cleanTitle);
       var safeTitle = escapeHtml(item.cleanTitle);
-      var safePoster = escapeHtml(item.poster);
+      var safePoster = escapeHtml(toImgSrc(item.poster));
       btn.innerHTML =
         '<span class="rank-num">' +
         (idx + 1) +
@@ -542,7 +523,7 @@
         safePoster +
         '" alt="' +
         safeTitle +
-        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./public/assets/images/cw-witcher.png\';" />' +
+        '" loading="lazy" referrerpolicy="no-referrer" />' +
         '</div>';
       btn.addEventListener('click', function () {
         openDetail(item);
@@ -555,20 +536,31 @@
   function renderWideRail(container, items) {
     if (!container) return;
     container.innerHTML = '';
+    if (items.length === 0) {
+      container.innerHTML =
+        '<div class="sheet-empty" style="padding:3cqw 0;">No recent releases available</div>';
+      return;
+    }
     items.slice(0, 10).forEach(function (item) {
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'wide-card';
-      var kicker = item.mediaType === 'series' ? item.seasonInfo || 'NEW SERIES' : item.year + ' FILM';
+      var kicker =
+        item.mediaType === 'series'
+          ? item.seasonInfo || 'NEW SERIES'
+          : item.year
+            ? item.year + ' FILM'
+            : 'FILM';
+      var wideSub = [item.year, item.mediaType === 'series' ? 'TV Series' : 'Movie'].filter(Boolean).join(' • ');
       var safeTitle = escapeHtml(item.cleanTitle);
-      var safePoster = escapeHtml(item.poster);
+      var safePoster = escapeHtml(toImgSrc(item.poster));
       btn.innerHTML =
         '<div class="wide-thumb">' +
         '<img src="' +
         safePoster +
         '" alt="' +
         safeTitle +
-        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./public/assets/images/cw-witcher.png\';" />' +
+        '" loading="lazy" referrerpolicy="no-referrer" />' +
         '<div class="wide-thumb-scrim">' +
         '<span class="wide-kicker">' +
         escapeHtml(kicker) +
@@ -577,9 +569,7 @@
         safeTitle +
         '</span>' +
         '<span class="wide-sub">' +
-        item.year +
-        ' • ' +
-        (item.mediaType === 'series' ? 'TV Series' : 'Movie') +
+        escapeHtml(wideSub) +
         '</span>' +
         '</div>' +
         '</div>';
@@ -594,27 +584,31 @@
   function renderFamilyRail(container, items) {
     if (!container) return;
     container.innerHTML = '';
+    if (items.length === 0) {
+      container.innerHTML =
+        '<div class="sheet-empty" style="padding:3cqw 0;">No titles available</div>';
+      return;
+    }
     items.slice(0, 12).forEach(function (item) {
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'family-card';
       var safeTitle = escapeHtml(item.cleanTitle);
-      var safePoster = escapeHtml(item.poster);
+      var safePoster = escapeHtml(toImgSrc(item.poster));
+      var tag = [item.year, item.mediaType === 'series' ? 'Series' : 'Film'].filter(Boolean).join(' • ');
       btn.innerHTML =
         '<div class="family-thumb">' +
         '<img src="' +
         safePoster +
         '" alt="' +
         safeTitle +
-        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./public/assets/images/cw-witcher.png\';" />' +
+        '" loading="lazy" referrerpolicy="no-referrer" />' +
         '</div>' +
         '<div class="family-name">' +
         safeTitle +
         '</div>' +
         '<div class="family-tag">' +
-        item.year +
-        ' • ' +
-        (item.mediaType === 'series' ? 'Series' : 'Film') +
+        escapeHtml(tag) +
         '</div>';
       btn.addEventListener('click', function () {
         openDetail(item);
@@ -628,6 +622,9 @@
     if (!railFiltered) return;
     var yearVal = homeYearFilter ? homeYearFilter.value : 'all';
     var typeVal = homeTypeFilter ? homeTypeFilter.value : 'all';
+    if (railFiltered.children.length === 0) {
+      renderRailSkeletons(railFiltered, 4, false);
+    }
     try {
       var items = await Api.fetchFeed(selectedApiCategory);
       var filtered = Normalizer.applyFilters(items, yearVal, typeVal);
@@ -637,6 +634,13 @@
       renderPosterRail(railFiltered, filtered, 'year');
     } catch (_) {
       if (filteredRailCount) filteredRailCount.textContent = 'Offline';
+      var cachedPool = OPFS.getAllShows ? OPFS.getAllShows().map(function (s) { return itemFromOpfsShow(s); }).filter(Boolean) : [];
+      var filteredOffline = Normalizer.applyFilters(cachedPool, yearVal, typeVal);
+      if (filteredOffline.length > 0) {
+        renderPosterRail(railFiltered, filteredOffline, 'year');
+      } else {
+        railFiltered.innerHTML = '<div class="sheet-empty" style="padding:3cqw 0;">Offline — Connect to load catalog</div>';
+      }
     }
   }
 
@@ -646,6 +650,11 @@
   function renderHeroDots() {
     if (!heroDotsWrap) return;
     heroDotsWrap.innerHTML = '';
+    if (heroCarouselItems.length <= 1) {
+      heroDotsWrap.hidden = true;
+      return;
+    }
+    heroDotsWrap.hidden = false;
     heroCarouselItems.forEach(function (slideItem, idx) {
       var dot = document.createElement('button');
       dot.type = 'button';
@@ -661,23 +670,53 @@
     });
   }
 
-  function commitHeroDom(item) {
+  function setHeroUnavailableState(subMessage) {
+    homeHeroItem = null;
+    if (homeHeroSection) homeHeroSection.classList.remove('is-loading');
+    if (heroPlayBtn) heroPlayBtn.disabled = true;
+    if (heroSaveBtn) heroSaveBtn.disabled = true;
     if (heroBackdropImg) {
-      heroBackdropImg.src = item.bg || item.poster;
-      heroBackdropImg.alt = item.cleanTitle + ' featured artwork';
+      heroBackdropImg.src = Normalizer.BROKEN_IMAGE_SRC;
+      heroBackdropImg.alt = navigator.onLine === false ? 'Featured artwork unavailable offline' : 'Featured artwork unavailable';
+    }
+    if (heroKickerLabel) {
+      heroKickerLabel.textContent = navigator.onLine === false ? 'OFFLINE' : 'CATALOG';
+    }
+    if (heroTitle) {
+      heroTitle.textContent = navigator.onLine === false ? 'CONNECT TO BROWSE' : 'NO FEATURED TITLES';
+    }
+    if (heroGenres) {
+      heroGenres.innerHTML =
+        '<span>' +
+        escapeHtml(subMessage || 'Saved downloads remain playable offline') +
+        '</span>';
+    }
+    updateSaveUI();
+  }
+
+  function commitHeroDom(item) {
+    if (!item) return;
+    if (homeHeroSection) homeHeroSection.classList.remove('is-loading');
+    if (heroPlayBtn) heroPlayBtn.disabled = false;
+    if (heroSaveBtn) heroSaveBtn.disabled = false;
+    if (heroBackdropImg) {
+      heroBackdropImg.src = toImgSrc(item.bg || item.poster);
+      heroBackdropImg.alt = (item.cleanTitle || 'Featured title') + ' featured artwork';
     }
     if (heroKickerLabel) {
       heroKickerLabel.textContent = item.kicker || (item.mediaType === 'series' ? 'SERIES' : 'FILM');
     }
     if (heroTitle) {
-      heroTitle.textContent = (item.displayTitle || item.cleanTitle).toUpperCase();
+      heroTitle.textContent = (item.displayTitle || item.cleanTitle || '').toUpperCase();
     }
     if (heroGenres) {
-      var genres = item.genres || [
-        item.mediaType === 'series' ? 'TV Series' : 'Feature Film',
-        String(item.year || 2026),
-        item.seasonInfo || 'HD',
-      ];
+      var genres =
+        (item.genres && item.genres.length > 0 ? item.genres : null) ||
+        [
+          item.mediaType === 'series' ? 'TV Series' : 'Feature Film',
+          item.year ? String(item.year) : '',
+          item.seasonInfo || '',
+        ].filter(Boolean);
       heroGenres.innerHTML = genres
         .map(function (g) {
           return '<span>' + escapeHtml(g) + '</span>';
@@ -960,7 +999,7 @@
         episodeIndex: 0,
         shortCode: singleMovieFallback ? 'Movie' : 'S' + currentSeason + ' • E1',
         title: singleMovieFallback ? item.cleanTitle : 'Episode 1',
-        sub: item.year + ' • 1080p HD',
+        sub: [item.year, '1080p HD'].filter(Boolean).join(' • '),
         thumb: item.poster,
         streamUrl: '',
         quality: '1080p HD',
@@ -971,11 +1010,11 @@
   }
 
   function updateSaveUI() {
-    var homeId = homeHeroItem.id;
-    var detailId = activeDetailItem.id;
-    if (heroSaveBtn) heroSaveBtn.classList.toggle('is-saved', savedSet.has(homeId));
-    if (heroSaveLabel) heroSaveLabel.textContent = savedSet.has(homeId) ? 'Saved' : 'Save';
-    if (detailBookmarkBtn) detailBookmarkBtn.classList.toggle('is-saved', savedSet.has(detailId));
+    var homeId = homeHeroItem ? homeHeroItem.id : '';
+    var detailId = activeDetailItem ? activeDetailItem.id : '';
+    if (heroSaveBtn) heroSaveBtn.classList.toggle('is-saved', Boolean(homeId && savedSet.has(homeId)));
+    if (heroSaveLabel) heroSaveLabel.textContent = homeId && savedSet.has(homeId) ? 'Saved' : 'Save';
+    if (detailBookmarkBtn) detailBookmarkBtn.classList.toggle('is-saved', Boolean(detailId && savedSet.has(detailId)));
   }
 
   function getActiveEpisodeSpec() {
@@ -1154,8 +1193,7 @@
     }
 
     if (episodesList) {
-      episodesList.innerHTML =
-        '<div class="sheet-empty">Loading Season ' + currentSeason + ' episodes...</div>';
+      renderEpisodeSkeletons(episodesList, 3);
     }
     var det = null;
     try {
@@ -1231,10 +1269,10 @@
       playBtn.innerHTML =
         '<div class="episode-thumb">' +
         '<img src="' +
-        escapeHtml(spec.thumb) +
+        escapeHtml(toImgSrc(spec.thumb)) +
         '" alt="' +
         escapeHtml(spec.title) +
-        '" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./public/assets/images/cw-witcher.png\';" />' +
+        '" referrerpolicy="no-referrer" />' +
         '<span class="episode-thumb-play" aria-hidden="true">' +
         '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="8 5 19 12 8 19 8 5"/></svg>' +
         '</span>' +
@@ -1322,7 +1360,7 @@
       row.appendChild(dlCol);
       episodesList.appendChild(row);
 
-      if (spec.streamUrl && Api.probeDownloadSize && spec.sizeLabel.indexOf('~') === 0 && navigator.onLine !== false) {
+      if (spec.streamUrl && Api.probeDownloadSize && (!spec.sizeBytes || !spec.sizeLabel) && navigator.onLine !== false) {
         Api.probeDownloadSize(spec.streamUrl).then(function (realBytes) {
           if (realBytes > 0 && sizeEl.isConnected) {
             spec.sizeBytes = realBytes;
@@ -1424,27 +1462,24 @@
         renderContinueWatching();
       }
 
-      var isWitcherHero = item.id === 'witcher';
       if (detailHeroImg) {
-        detailHeroImg.src = item.bg || item.poster;
-        detailHeroImg.alt = item.cleanTitle + ' artwork';
-        detailHeroImg.classList.toggle('is-popout-witcher', isWitcherHero);
-      }
-      if (geraltPopout) {
-        geraltPopout.style.display = isWitcherHero ? 'block' : 'none';
+        detailHeroImg.src = toImgSrc(item.bg || item.poster);
+        detailHeroImg.alt = (item.cleanTitle || 'Title') + ' artwork';
       }
       if (detailKickerLabel) {
         detailKickerLabel.textContent = item.kicker || (item.mediaType === 'series' ? 'SERIES' : 'FILM');
       }
       if (detailTitle) {
-        detailTitle.textContent = (item.displayTitle || item.cleanTitle).toUpperCase();
+        detailTitle.textContent = (item.displayTitle || item.cleanTitle || '').toUpperCase();
       }
       if (detailGenres) {
-        var genres = item.genres || [
-          item.mediaType === 'series' ? 'TV Series' : 'Movie',
-          item.seasonsLabel || item.seasonInfo || (item.category ? item.category.charAt(0).toUpperCase() + item.category.slice(1) : 'Drama'),
-          String(item.year || 2026),
-        ];
+        var genres =
+          (item.genres && item.genres.length > 0 ? item.genres : null) ||
+          [
+            item.mediaType === 'series' ? 'TV Series' : 'Movie',
+            item.seasonsLabel || item.seasonInfo || (item.category ? item.category.charAt(0).toUpperCase() + item.category.slice(1) : ''),
+            item.year ? String(item.year) : '',
+          ].filter(Boolean);
         detailGenres.innerHTML = genres
           .map(function (g) {
             return '<span>' + escapeHtml(g) + '</span>';
@@ -1452,20 +1487,34 @@
           .join('<span class="genre-dot" aria-hidden="true"></span>');
       }
 
-      if (detailSynopsis) {
-        detailSynopsis.textContent =
-          item.synopsis ||
-          (navigator.onLine === false && opfsAllEps.length > 0
-            ? item.cleanTitle + ' (' + (item.year || 2026) + ') — Downloaded episodes ready for offline OPFS playback.'
-            : 'Loading synopsis and stream sources for ' + item.cleanTitle + '...');
+      var existingSeasonDownloads = getCachedSeasonDownloads(item, currentSeason);
+      var needsOnlineDetails = Boolean(item.url && !item.seasons && navigator.onLine !== false);
+
+      if (detailSynopsis && detailSynopsisSkeleton) {
+        if (item.synopsis) {
+          detailSynopsis.textContent = item.synopsis;
+          detailSynopsis.hidden = false;
+          detailSynopsisSkeleton.hidden = true;
+        } else if (needsOnlineDetails) {
+          detailSynopsis.textContent = '';
+          detailSynopsis.hidden = true;
+          detailSynopsisSkeleton.hidden = false;
+        } else {
+          detailSynopsisSkeleton.hidden = true;
+          detailSynopsis.hidden = false;
+          detailSynopsis.textContent =
+            opfsAllEps.length > 0
+              ? item.cleanTitle + (item.year ? ' (' + item.year + ')' : '') + ' — Downloaded episodes ready for offline OPFS playback.'
+              : 'Synopsis unavailable offline.';
+        }
       }
-      if (detailMatch) detailMatch.textContent = item.match || '97% Match';
-      if (detailYear) detailYear.textContent = String(item.year || 2026);
+      if (detailMatch) detailMatch.textContent = item.match || '';
+      if (detailYear) detailYear.textContent = item.year ? String(item.year) : '';
       if (detailSeasons) {
         detailSeasons.textContent =
           item.seasonsLabel || item.seasonInfo || (item.mediaType === 'series' ? 'Season ' + currentSeason : 'Feature');
       }
-      if (detailRating) detailRating.textContent = item.rating || '16+';
+      if (detailRating) detailRating.textContent = item.rating || '';
       if (seasonMenu) seasonMenu.hidden = true;
       if (seasonToggleBtn) {
         seasonToggleBtn.classList.remove('is-open');
@@ -1473,14 +1522,16 @@
       }
 
       updateSaveUI();
-      renderDetailEpisodes(item, getCachedSeasonDownloads(item, currentSeason));
+      if (existingSeasonDownloads.length > 0 || opfsAllEps.length > 0 || !needsOnlineDetails) {
+        renderDetailEpisodes(item, existingSeasonDownloads);
+      } else {
+        renderEpisodeSkeletons(episodesList, 3);
+        updateDetailDownloadButton();
+        updateDetailProgressUI();
+      }
 
       if (detailScroll) detailScroll.scrollTop = 0;
       if (detailTopbar) detailTopbar.classList.remove('is-scrolled');
-      if (geraltPopout) {
-        geraltPopout.style.transform = '';
-        geraltPopout.style.opacity = '';
-      }
 
       isDetailOpen = true;
       if (phoneStage) phoneStage.classList.add('is-detail');
@@ -1488,7 +1539,7 @@
       UrlState.syncThemeColorMeta(item.themeColor || '#060606');
       if (!o.skipUrlPush) syncUrlState(true);
 
-      if (item.url && !item.seasons && navigator.onLine !== false) {
+      if (needsOnlineDetails) {
         var det = null;
         try {
           det = await Promise.race([
@@ -1496,36 +1547,46 @@
             new Promise(function (resolve) {
               window.setTimeout(function () {
                 resolve(null);
-              }, 1400);
+              }, 2400);
             }),
           ]);
         } catch (_) {}
-        if (det && activeDetailItem.id === item.id) {
-          if (det.synopsis && detailSynopsis) {
-            detailSynopsis.textContent = det.synopsis;
-          } else if (detailSynopsis && !item.synopsis) {
-            detailSynopsis.textContent =
-              item.cleanTitle + ' (' + item.year + ') — Stream or download offline in HD.';
+        if (activeDetailItem && activeDetailItem.id === item.id) {
+          if (detailSynopsisSkeleton) detailSynopsisSkeleton.hidden = true;
+          if (detailSynopsis) detailSynopsis.hidden = false;
+
+          if (det) {
+            if (det.synopsis && detailSynopsis) {
+              detailSynopsis.textContent = det.synopsis;
+            } else if (detailSynopsis && !item.synopsis) {
+              detailSynopsis.textContent =
+                item.cleanTitle + (item.year ? ' (' + item.year + ')' : '') + ' — Synopsis not provided by source.';
+            }
+            if (det.poster && detailHeroImg && (!item.poster || item.poster.indexOf('image.tmdb.org') === -1)) {
+              item.poster = det.poster;
+              detailHeroImg.src = toImgSrc(item.bg || det.poster);
+            }
+            if (detailSeasons && item.seasonsLabel) {
+              detailSeasons.textContent = item.seasonsLabel;
+            }
+            item._seasonDownloads = item._seasonDownloads || {};
+            item._seasonDownloads[currentSeason] = det.downloads || [];
+            item._cachedDownloads = det.downloads || [];
+            item.synopsis = det.synopsis || item.synopsis;
+            Storage.cacheTitleSnapshot(item);
+            if (OPFS.updateShowMetadata) OPFS.updateShowMetadata(item);
+            renderDetailEpisodes(item, item._cachedDownloads);
+          } else {
+            if (detailSynopsis && !item.synopsis) {
+              detailSynopsis.textContent =
+                opfsAllEps.length > 0
+                  ? item.cleanTitle + (item.year ? ' (' + item.year + ')' : '') + ' — Available offline via OPFS.'
+                  : 'Synopsis and episode list unavailable right now.';
+            }
+            if (existingSeasonDownloads.length === 0 && opfsAllEps.length === 0) {
+              renderDetailEpisodes(item, []);
+            }
           }
-          if (det.poster && detailHeroImg && item.poster.indexOf('image.tmdb.org') === -1) {
-            item.poster = det.poster;
-            detailHeroImg.src = item.bg || det.poster;
-          }
-          if (detailSeasons && item.seasonsLabel) {
-            detailSeasons.textContent = item.seasonsLabel;
-          }
-          item._seasonDownloads = item._seasonDownloads || {};
-          item._seasonDownloads[currentSeason] = det.downloads || [];
-          item._cachedDownloads = det.downloads || [];
-          item.synopsis = det.synopsis || item.synopsis;
-          Storage.cacheTitleSnapshot(item);
-          if (OPFS.updateShowMetadata) OPFS.updateShowMetadata(item);
-          renderDetailEpisodes(item, item._cachedDownloads);
-        } else if (activeDetailItem.id === item.id && detailSynopsis && !item.synopsis) {
-          detailSynopsis.textContent =
-            opfsAllEps.length > 0
-              ? item.cleanTitle + ' (' + (item.year || 2026) + ') — Available offline via OPFS.'
-              : item.cleanTitle + ' (' + (item.year || 2026) + ') — Connect to internet to browse uncached episodes.';
         }
       }
 
@@ -1543,10 +1604,6 @@
   function closeDetail(skipUrlPush) {
     isDetailOpen = false;
     if (Loader && detailStage) Loader.hide(detailStage, 'detailSettleLoader', true);
-    if (geraltPopout) {
-      geraltPopout.style.transform = '';
-      geraltPopout.style.opacity = '';
-    }
     if (phoneStage) phoneStage.classList.remove('is-detail');
     if (detailStage) detailStage.setAttribute('aria-hidden', 'true');
     UrlState.syncThemeColorMeta('#060606');
@@ -1562,15 +1619,18 @@
 
   function getMergedBrowsePool() {
     var seen = new Map();
-    Object.values(FEATURED_CATALOG).forEach(function (it) {
-      seen.set(it.id, it);
-    });
     heroCarouselItems.forEach(function (it) {
       if (it && it.id) seen.set(it.id, it);
     });
     Api.itemRegistry.forEach(function (it, id) {
       seen.set(id, it);
     });
+    if (OPFS.getAllShows) {
+      OPFS.getAllShows().forEach(function (show) {
+        var mapped = itemFromOpfsShow(show);
+        if (mapped && !seen.has(mapped.id)) seen.set(mapped.id, mapped);
+      });
+    }
     return Normalizer.deduplicateItems(Array.from(seen.values()));
   }
 
@@ -1597,21 +1657,20 @@
           : item.mediaType === 'series'
             ? item.seasonsLabel || 'Series'
             : 'Movie';
+      var cardMeta = [item.year, seasonsCount].filter(Boolean).join(' • ');
       card.innerHTML =
         '<div class="grid-poster-frame">' +
         '<img src="' +
-        escapeHtml(item.poster) +
+        escapeHtml(toImgSrc(item.poster)) +
         '" alt="' +
         safeTitle +
-        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./public/assets/images/cw-witcher.png\';" />' +
+        '" loading="lazy" referrerpolicy="no-referrer" />' +
         '</div>' +
         '<div class="grid-poster-title">' +
         safeTitle +
         '</div>' +
         '<div class="grid-poster-meta">' +
-        item.year +
-        ' • ' +
-        escapeHtml(seasonsCount) +
+        escapeHtml(cardMeta) +
         '</div>';
       card.addEventListener('click', function () {
         openDetail(item);
@@ -1626,6 +1685,8 @@
 
     if (q) {
       if (searchGridHeading) searchGridHeading.textContent = 'Searching "' + q + '"...';
+      if (searchGridCount) searchGridCount.textContent = '';
+      renderSearchSkeletonGrid(6);
       try {
         var results = await Api.searchCatalog(q);
         searchCatalogPool = results;
@@ -1658,6 +1719,9 @@
       });
       heading = '2026 Releases';
     } else if (chip === 'horror' || chip === 'action' || chip === 'korean' || chip === 'animation') {
+      if (searchGridHeading) searchGridHeading.textContent = 'Loading ' + chip + '...';
+      if (searchGridCount) searchGridCount.textContent = '';
+      renderSearchSkeletonGrid(6);
       try {
         var catFeed = await Api.fetchFeed(chip);
         filtered = catFeed;
@@ -1754,10 +1818,10 @@
           '">' +
           '<div class="dl-poster-thumb">' +
           '<img src="' +
-          escapeHtml(show.poster) +
+          escapeHtml(toImgSrc(show.poster)) +
           '" alt="' +
           escapeHtml(show.title) +
-          '" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./public/assets/images/cw-witcher.png\';" />' +
+          '" referrerpolicy="no-referrer" />' +
           '</div>' +
           '</button>' +
           '<button type="button" class="dl-show-info">' +
@@ -2001,10 +2065,10 @@
           card.innerHTML =
             '<div class="grid-poster-frame">' +
             '<img src="' +
-            escapeHtml(item.poster) +
+            escapeHtml(toImgSrc(item.poster)) +
             '" alt="' +
             escapeHtml(item.cleanTitle) +
-            '" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./public/assets/images/cw-witcher.png\';" />' +
+            '" referrerpolicy="no-referrer" />' +
             '</div>' +
             '<div class="grid-poster-title">' +
             escapeHtml(item.cleanTitle) +
@@ -2063,7 +2127,7 @@
       }
       UrlState.syncThemeColorMeta('#060606');
     } else {
-      UrlState.syncThemeColorMeta(isDetailOpen ? activeDetailItem.themeColor || '#060606' : '#060606');
+      UrlState.syncThemeColorMeta(isDetailOpen && activeDetailItem ? activeDetailItem.themeColor || '#060606' : '#060606');
     }
 
     if (!skipUrlSync) syncUrlState(Boolean(usePush));
@@ -2090,15 +2154,6 @@
         if (detailTopbar) {
           detailTopbar.classList.toggle('is-scrolled', st > 18);
         }
-        if (geraltPopout && isDetailOpen && activeDetailItem.id === 'witcher') {
-          if (st <= 1) {
-            geraltPopout.style.transform = '';
-            geraltPopout.style.opacity = '';
-          } else {
-            geraltPopout.style.transform = 'translate3d(0, ' + -st + 'px, 0)';
-            geraltPopout.style.opacity = String(Math.max(0, 1 - st / 38));
-          }
-        }
       },
       {passive: true}
     );
@@ -2107,13 +2162,13 @@
   [heroBackdrop, heroKickerTrigger, heroTitle, heroGenres].forEach(function (el) {
     if (!el) return;
     el.addEventListener('click', function () {
-      openDetail(homeHeroItem);
+      if (homeHeroItem) openDetail(homeHeroItem);
     });
   });
 
   if (heroBackdrop) {
     heroBackdrop.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') {
+      if ((e.key === 'Enter' || e.key === ' ') && homeHeroItem) {
         e.preventDefault();
         openDetail(homeHeroItem);
       }
@@ -2122,7 +2177,7 @@
 
   if (heroPlayBtn) {
     heroPlayBtn.addEventListener('click', function () {
-      openPlayPage(homeHeroItem);
+      if (homeHeroItem) openPlayPage(homeHeroItem);
     });
   }
 
@@ -2213,16 +2268,17 @@
 
   if (heroSaveBtn) {
     heroSaveBtn.addEventListener('click', function () {
-      toggleSave(homeHeroItem);
+      if (homeHeroItem) toggleSave(homeHeroItem);
     });
   }
   if (detailBookmarkBtn) {
     detailBookmarkBtn.addEventListener('click', function () {
-      toggleSave(activeDetailItem);
+      if (activeDetailItem) toggleSave(activeDetailItem);
     });
   }
   if (detailShareBtn) {
     detailShareBtn.addEventListener('click', function () {
+      if (!activeDetailItem) return;
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(window.location.href).catch(function () {});
       }
@@ -2282,7 +2338,9 @@
         selectedApiCategory = 'latest';
         if (activeCategoryLabel) activeCategoryLabel.textContent = 'Latest';
         updateFilteredCategoryRail();
-        applyHomeHero(heroCarouselItems[0] || FEATURED_CATALOG.witcher, 0, true);
+        if (heroCarouselItems[0]) {
+          applyHomeHero(heroCarouselItems[0], 0, true);
+        }
       }
       if (homeScroll) homeScroll.scrollTo({top: 0, behavior: 'smooth'});
       syncUrlState(false);
@@ -2421,7 +2479,9 @@
       var slideNum = st.slide || 0;
       if (slideNum >= 0 && slideNum < heroCarouselItems.length) {
         activeHeroSlide = slideNum;
-        applyHomeHero(heroCarouselItems[activeHeroSlide] || FEATURED_CATALOG.witcher, activeHeroSlide, false);
+        if (heroCarouselItems[activeHeroSlide]) {
+          applyHomeHero(heroCarouselItems[activeHeroSlide], activeHeroSlide, false);
+        }
       }
 
       if (!st.title && !st.url) {
@@ -2493,27 +2553,57 @@
     var comedy = results[8].status === 'fulfilled' ? results[8].value : [];
     var spotlight = results[9].status === 'fulfilled' ? results[9].value : [];
 
-    var combinedHero = [FEATURED_CATALOG.witcher].concat(spotlight);
-    if (combinedHero.length > 1) {
-      heroCarouselItems = combinedHero.slice(0, 9);
-      renderHeroDots();
-      if (activeHeroSlide > 0 && heroCarouselItems[activeHeroSlide]) {
-        applyHomeHero(heroCarouselItems[activeHeroSlide], activeHeroSlide, false);
-      }
+    var heroPool =
+      spotlight.length > 0
+        ? spotlight
+        : Normalizer.deduplicateItems(tvSeries.concat(latest));
+
+    if (heroPool.length === 0 && OPFS.getAllShows) {
+      heroPool = OPFS.getAllShows().map(function (s) { return itemFromOpfsShow(s); }).filter(Boolean);
     }
 
+    if (heroPool.length > 0) {
+      heroCarouselItems = heroPool.slice(0, 9);
+      if (activeHeroSlide >= heroCarouselItems.length || activeHeroSlide < 0) {
+        activeHeroSlide = 0;
+      }
+      renderHeroDots();
+      applyHomeHero(heroCarouselItems[activeHeroSlide], activeHeroSlide, false);
+    } else {
+      heroCarouselItems = [];
+      renderHeroDots();
+      setHeroUnavailableState(
+        navigator.onLine === false
+          ? 'Offline — Open Downloads for saved titles'
+          : 'Connect to browse live titles'
+      );
+    }
+
+    var offlineMsg = '<div class="sheet-empty" style="padding:3cqw 0;">Offline — Connect to load</div>';
+    var renderOrOffline = function (fn, container, list, extra) {
+      if (!container) return;
+      if (list.length > 0) {
+        fn(container, list, extra);
+      } else if (navigator.onLine === false) {
+        container.innerHTML = offlineMsg;
+      } else {
+        fn(container, [], extra);
+      }
+    };
+
     updateFilteredCategoryRail();
-    renderTop10Rail(railTop10, tvSeries);
-    renderPosterRail(railHorror, horror, 'year');
-    renderPosterRail(railRomance, romance, 'year');
-    renderPosterRail(railThriller, thriller, 'year');
-    renderPosterRail(railComedy, comedy, 'year');
+    renderOrOffline(renderTop10Rail, railTop10, tvSeries);
+    renderOrOffline(renderPosterRail, railHorror, horror, 'year');
+    renderOrOffline(renderPosterRail, railRomance, romance, 'year');
+    renderOrOffline(renderPosterRail, railThriller, thriller, 'year');
+    renderOrOffline(renderPosterRail, railComedy, comedy, 'year');
 
     var releases2026 = Normalizer.applyFilters(movies.concat(latest), '2026', 'all');
-    renderWideRail(railNewReleases, Normalizer.deduplicateItems(releases2026));
+    var recentPool = releases2026.length > 0 ? releases2026 : movies.concat(latest);
+    renderOrOffline(renderWideRail, railNewReleases, Normalizer.deduplicateItems(recentPool));
 
-    renderFamilyRail(railAnimation, animation);
-    renderPosterRail(railAction, action, 'year');
+    renderOrOffline(renderFamilyRail, railAnimation, animation);
+    renderOrOffline(renderPosterRail, railAction, action, 'year');
 
     if (activePageMode === 'search') {
       refreshSearchView();
@@ -2536,7 +2626,7 @@
     if (Loader && phoneShell) Loader.show(phoneShell, 'browseSettleLoader');
     try {
       renderHeroDots();
-      applyHomeHero(FEATURED_CATALOG.witcher, 0, false);
+      if (homeHeroSection) homeHeroSection.classList.add('is-loading');
       renderContinueWatching();
 
       // Ensure OPFS disk manifest is reconciled BEFORE restoring detail/downloads state
@@ -2554,7 +2644,7 @@
       }
 
       await restoreStateFromUrl();
-      hydrateAllCarousels();
+      await hydrateAllCarousels();
       startHeroAutoSlide();
     } finally {
       if (Loader && phoneShell) Loader.hide(phoneShell, 'browseSettleLoader');
