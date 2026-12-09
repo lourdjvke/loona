@@ -43,7 +43,6 @@ export default defineConfig(() => {
             next();
           });
         },
-        apply: 'build',
         closeBundle(error?: Error): void {
           if (error) {
             return;
