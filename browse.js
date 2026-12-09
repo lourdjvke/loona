@@ -28,8 +28,8 @@
       kicker: 'SERIES',
       mediaType: 'series',
       genres: ['Action', 'Supernatural', 'Mysterious'],
-      bg: './assets/images/witcher-bg.png',
-      poster: './assets/images/witcher-bg.png',
+      bg: './public/assets/images/witcher-bg.png',
+      poster: './public/assets/images/witcher-bg.png',
       popout: true,
       themeColor: '#b7c1c2',
       synopsis:
@@ -41,12 +41,12 @@
       url: '/api/URL/the-witcher-s04-complete-tv-series?source=1',
       seasons: {
         1: [
-          {chapter: 'S1 • E1', title: "The End's Beginning", thumb: './assets/images/ep-witcher-1.png'},
-          {chapter: 'S1 • E2', title: 'Four Marks', thumb: './assets/images/cw-witcher.png'},
+          {chapter: 'S1 • E1', title: "The End's Beginning", thumb: './public/assets/images/ep-witcher-1.png'},
+          {chapter: 'S1 • E2', title: 'Four Marks', thumb: './public/assets/images/cw-witcher.png'},
         ],
         2: [
-          {chapter: 'S2 • E1', title: 'A Grain of Truth', thumb: './assets/images/cw-witcher.png'},
-          {chapter: 'S2 • E2', title: 'Kaer Morhen', thumb: './assets/images/ep-witcher-1.png'},
+          {chapter: 'S2 • E1', title: 'A Grain of Truth', thumb: './public/assets/images/cw-witcher.png'},
+          {chapter: 'S2 • E2', title: 'Kaer Morhen', thumb: './public/assets/images/ep-witcher-1.png'},
         ],
       },
     },
@@ -57,8 +57,8 @@
       kicker: 'SERIES',
       mediaType: 'series',
       genres: ['Finance', 'Documentary', 'Drama'],
-      bg: './assets/images/cw-stocks.png',
-      poster: './assets/images/cw-stocks.png',
+      bg: './public/assets/images/cw-stocks.png',
+      poster: './public/assets/images/cw-stocks.png',
       popout: false,
       themeColor: '#060606',
       synopsis:
@@ -68,7 +68,7 @@
       seasonsLabel: '1 Season',
       rating: '13+',
       seasons: {
-        1: [{chapter: 'S1 • E3', title: 'Opening Bell', thumb: './assets/images/cw-stocks.png'}],
+        1: [{chapter: 'S1 • E3', title: 'Opening Bell', thumb: './public/assets/images/cw-stocks.png'}],
       },
     },
     interior: {
@@ -78,8 +78,8 @@
       kicker: 'SERIES',
       mediaType: 'series',
       genres: ['Lifestyle', 'Architecture', 'Inspiring'],
-      bg: './assets/images/cw-interior.png',
-      poster: './assets/images/cw-interior.png',
+      bg: './public/assets/images/cw-interior.png',
+      poster: './public/assets/images/cw-interior.png',
       popout: false,
       themeColor: '#060606',
       synopsis:
@@ -89,7 +89,7 @@
       seasonsLabel: '1 Season',
       rating: 'ALL',
       seasons: {
-        1: [{chapter: 'S1 • E2', title: 'Nordic Light', thumb: './assets/images/cw-interior.png'}],
+        1: [{chapter: 'S1 • E2', title: 'Nordic Light', thumb: './public/assets/images/cw-interior.png'}],
       },
     },
   };
@@ -327,7 +327,7 @@
       btn.className = 'cw-card';
       btn.setAttribute('data-title-id', entry.id);
       var safeTitle = escapeHtml(entry.cleanTitle);
-      var safeImg = escapeHtml(entry.thumb || entry.poster || './assets/images/cw-witcher.png');
+      var safeImg = escapeHtml(entry.thumb || entry.poster || './public/assets/images/cw-witcher.png');
       var sub = entry.episodeLabel || pctRounded + '% watched';
       btn.innerHTML =
         '<div class="cw-thumb">' +
@@ -335,7 +335,7 @@
         safeImg +
         '" alt="' +
         safeTitle +
-        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./assets/images/cw-witcher.png\';" />' +
+        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./public/assets/images/cw-witcher.png\';" />' +
         '</div>' +
         '<div class="cw-progress-track">' +
         '<div class="cw-progress-fill" style="width: ' +
@@ -436,7 +436,7 @@
         safePoster +
         '" alt="' +
         safeTitle +
-        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./assets/images/cw-witcher.png\';" />' +
+        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./public/assets/images/cw-witcher.png\';" />' +
         '</div>' +
         '<div class="poster-title">' +
         safeTitle +
@@ -471,7 +471,7 @@
         safePoster +
         '" alt="' +
         safeTitle +
-        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./assets/images/cw-witcher.png\';" />' +
+        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./public/assets/images/cw-witcher.png\';" />' +
         '</div>';
       btn.addEventListener('click', function () {
         openDetail(item);
@@ -497,7 +497,7 @@
         safePoster +
         '" alt="' +
         safeTitle +
-        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./assets/images/cw-witcher.png\';" />' +
+        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./public/assets/images/cw-witcher.png\';" />' +
         '<div class="wide-thumb-scrim">' +
         '<span class="wide-kicker">' +
         escapeHtml(kicker) +
@@ -535,7 +535,7 @@
         safePoster +
         '" alt="' +
         safeTitle +
-        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./assets/images/cw-witcher.png\';" />' +
+        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./public/assets/images/cw-witcher.png\';" />' +
         '</div>' +
         '<div class="family-name">' +
         safeTitle +
@@ -1031,7 +1031,7 @@
         escapeHtml(spec.thumb) +
         '" alt="' +
         escapeHtml(spec.title) +
-        '" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./assets/images/cw-witcher.png\';" />' +
+        '" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./public/assets/images/cw-witcher.png\';" />' +
         '<span class="episode-thumb-play" aria-hidden="true">' +
         '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="8 5 19 12 8 19 8 5"/></svg>' +
         '</span>' +
@@ -1303,7 +1303,7 @@
         escapeHtml(item.poster) +
         '" alt="' +
         safeTitle +
-        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./assets/images/cw-witcher.png\';" />' +
+        '" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./public/assets/images/cw-witcher.png\';" />' +
         '</div>' +
         '<div class="grid-poster-title">' +
         safeTitle +
@@ -1449,7 +1449,7 @@
           escapeHtml(show.poster) +
           '" alt="' +
           escapeHtml(show.title) +
-          '" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./assets/images/cw-witcher.png\';" />' +
+          '" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./public/assets/images/cw-witcher.png\';" />' +
           '</div>' +
           '</div>' +
           '<button type="button" class="dl-show-info">' +
@@ -1709,7 +1709,7 @@
             escapeHtml(item.poster) +
             '" alt="' +
             escapeHtml(item.cleanTitle) +
-            '" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./assets/images/cw-witcher.png\';" />' +
+            '" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'./public/assets/images/cw-witcher.png\';" />' +
             '</div>' +
             '<div class="grid-poster-title">' +
             escapeHtml(item.cleanTitle) +

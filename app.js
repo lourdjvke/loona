@@ -151,7 +151,7 @@
     var profiles = Storage.loadProfiles();
     var isEditMode = UrlState.getSearchParams().get('edit') === '1';
     var editingProfileId = null;
-    var selectedAvatar = './assets/images/profile-stella.png';
+    var selectedAvatar = './public/assets/images/profile-stella.png';
     var isOnline = true;
 
     if (toggleEditBtn && isEditMode) {
@@ -185,7 +185,7 @@
         editingProfileId = null;
         modalTitleEl.textContent = 'Add Profile';
         nameInput.value = '';
-        selectedAvatar = './assets/images/profile-stella.png';
+        selectedAvatar = './public/assets/images/profile-stella.png';
         isOnline = true;
       }
 

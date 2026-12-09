@@ -18,7 +18,7 @@
     {
       id: 'stella',
       name: 'Stella',
-      avatar: './assets/images/profile-stella.png',
+      avatar: './public/assets/images/profile-stella.png',
       online: true,
       peeking: false,
       bg: '#141414',
@@ -26,7 +26,7 @@
     {
       id: 'hendrix',
       name: 'Hendrix',
-      avatar: './assets/images/profile-hendrix.png',
+      avatar: './public/assets/images/profile-hendrix.png',
       online: true,
       peeking: false,
       bg: '#141414',
@@ -34,7 +34,7 @@
     {
       id: 'laurie',
       name: 'Laurie',
-      avatar: './assets/images/profile-laurie.png',
+      avatar: './public/assets/images/profile-laurie.png',
       online: false,
       peeking: false,
       bg: '#141414',
@@ -42,7 +42,7 @@
     {
       id: 'theo',
       name: 'Theo',
-      avatar: './assets/images/profile-baby.png',
+      avatar: './public/assets/images/profile-baby.png',
       online: false,
       peeking: true,
       bg: 'linear-gradient(180deg, #1b3a46 0%, #0d1d24 100%)',
@@ -50,7 +50,7 @@
     {
       id: 'milo',
       name: 'Milo',
-      avatar: './assets/images/profile-hat.png',
+      avatar: './public/assets/images/profile-hat.png',
       online: true,
       peeking: true,
       bg: 'linear-gradient(180deg, #0d68e3 0%, #063880 100%)',
@@ -237,7 +237,7 @@
       cleanTitle: item.cleanTitle || prev.cleanTitle || item.id,
       displayTitle: item.displayTitle || prev.displayTitle || (item.cleanTitle || '').toUpperCase(),
       kicker: item.kicker || prev.kicker || (item.mediaType === 'series' ? 'SERIES' : 'FILM'),
-      thumb: prev.thumb || (item.id === 'witcher' ? './assets/images/cw-witcher.png' : item.poster),
+      thumb: prev.thumb || (item.id === 'witcher' ? './public/assets/images/cw-witcher.png' : item.poster),
       poster: item.poster || prev.poster,
       bg: item.bg || prev.bg,
       url: item.url || prev.url,

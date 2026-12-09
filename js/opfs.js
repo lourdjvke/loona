@@ -118,8 +118,8 @@
       db[showId] = {
         showId: showId,
         title: item.cleanTitle || item.title || showId,
-        poster: item.poster || './assets/images/witcher-bg.png',
-        bg: item.bg || item.poster || './assets/images/witcher-bg.png',
+        poster: item.poster || './public/assets/images/witcher-bg.png',
+        bg: item.bg || item.poster || './public/assets/images/witcher-bg.png',
         mediaType: item.mediaType || 'movie',
         year: item.year || 2026,
         url: item.url || '',
