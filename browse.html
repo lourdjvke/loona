@@ -4,18 +4,30 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Browse — StreamFlix Mobile</title>
-    <meta name="description" content="Stream live movies, series, horror, action, and K-dramas across curated carousels with smooth detail transitions." />
+    <meta
+      name="description"
+      content="Stream live movies, series, horror, action, and K-dramas across curated carousels with smooth detail transitions."
+    />
     <meta property="og:title" content="Browse — StreamFlix Mobile" />
-    <meta property="og:description" content="Stream live movies and series on StreamFlix Mobile." />
+    <meta
+      property="og:description"
+      content="Stream live movies and series on StreamFlix Mobile."
+    />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- Browser & Mobile Status Bar Theme Color (updates smoothly per frame) -->
     <meta name="theme-color" content="#060606" />
     <meta name="msapplication-TileColor" content="#060606" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./public/icon.svg" />
     <link rel="apple-touch-icon" href="./public/apple-touch-icon.png" />
@@ -25,6 +37,7 @@
     <main class="browse-canvas">
       <div class="phone-stage" id="phoneStage">
         <section class="phone-shell" aria-label="Streaming browse and detail view">
+          <!-- Pinned Frame 1 Top Navigation Bar -->
           <header class="home-topbar" id="homeTopbar">
             <a href="./index.html" class="home-n-badge" aria-label="Welcome screen">
               <svg viewBox="0 0 28 50" fill="none" aria-hidden="true">
@@ -33,22 +46,26 @@
                 <path d="M0 0H8.8L28 48.2L19.2 50L0 0Z" fill="#E30913" />
               </svg>
             </a>
+
             <nav class="home-tabs" aria-label="Browse categories">
               <button type="button" class="home-tab-btn is-active" data-category="tv">TV Shows</button>
               <button type="button" class="home-tab-btn" data-category="movies">Movies</button>
             </nav>
+
             <a href="./profiles.html" class="home-avatar-link" aria-label="Switch profile">
               <img id="homeAvatarImg" src="./public/assets/images/avatar-bw.png" alt="User profile" />
             </a>
           </header>
+
           <div class="home-scroll" id="homeScroll"></div>
           <div class="detail-stage" id="detailStage" aria-hidden="true"></div>
           <section class="tab-page search-page" id="searchPage" aria-hidden="true"></section>
           <section class="tab-page downloads-page" id="downloadsPage" aria-hidden="true"></section>
-          <div class="toast-pill" id="toastPill" role="status"></div>
+          <div class="toast-pill" id="toastPill" role="status" aria-live="polite"></div>
         </section>
       </div>
     </main>
+
     <script src="./js/normalizer.js"></script>
     <script src="./js/storage.js"></script>
     <script src="./js/url-state.js"></script>
