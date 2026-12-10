@@ -14,48 +14,8 @@
   var WATCH_PREFIX = 'streamflix_watch_progress_v1:';
   var SAVED_PREFIX = 'streamflix_saved_v1:';
 
-  var DEFAULT_PROFILES = [
-    {
-      id: 'stella',
-      name: 'Stella',
-      avatar: './public/assets/images/profile-stella.png',
-      online: true,
-      peeking: false,
-      bg: '#141414',
-    },
-    {
-      id: 'hendrix',
-      name: 'Hendrix',
-      avatar: './public/assets/images/profile-hendrix.png',
-      online: true,
-      peeking: false,
-      bg: '#141414',
-    },
-    {
-      id: 'laurie',
-      name: 'Laurie',
-      avatar: './public/assets/images/profile-laurie.png',
-      online: false,
-      peeking: false,
-      bg: '#141414',
-    },
-    {
-      id: 'theo',
-      name: 'Theo',
-      avatar: './public/assets/images/profile-baby.png',
-      online: false,
-      peeking: true,
-      bg: 'linear-gradient(180deg, #1b3a46 0%, #0d1d24 100%)',
-    },
-    {
-      id: 'milo',
-      name: 'Milo',
-      avatar: './public/assets/images/profile-hat.png',
-      online: true,
-      peeking: true,
-      bg: 'linear-gradient(180deg, #0d68e3 0%, #063880 100%)',
-    },
-  ];
+  var DEFAULT_PROFILES = [];
+  var LEGACY_MOCK_PROFILE_IDS = { stella: true, hendrix: true, laurie: true, theo: true, milo: true };
 
   var memoryStore = {};
 
@@ -83,10 +43,22 @@
 
   function loadProfiles() {
     var parsed = readJson(STORAGE_PROFILES, null);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed;
+    if (!Array.isArray(parsed)) {
+      return [];
     }
-    return DEFAULT_PROFILES.slice();
+    var cleaned = parsed.filter(function (item) {
+      return (
+        item &&
+        typeof item === 'object' &&
+        item.id &&
+        item.name &&
+        !LEGACY_MOCK_PROFILE_IDS[String(item.id)]
+      );
+    });
+    if (cleaned.length !== parsed.length) {
+      writeJson(STORAGE_PROFILES, cleaned);
+    }
+    return cleaned;
   }
 
   function saveProfiles(profiles) {
@@ -97,12 +69,22 @@
     var params = new URLSearchParams(root.location.search);
     var fromUrl = params.get('profile');
     if (fromUrl) {
+      if (LEGACY_MOCK_PROFILE_IDS[fromUrl]) {
+        setActiveProfileId('');
+        return '';
+      }
       setActiveProfileId(fromUrl);
       return fromUrl;
     }
     try {
       var saved = root.localStorage ? root.localStorage.getItem(STORAGE_ACTIVE_PROFILE) : '';
-      if (saved) return saved;
+      if (saved) {
+        if (LEGACY_MOCK_PROFILE_IDS[saved]) {
+          setActiveProfileId('');
+          return '';
+        }
+        return saved;
+      }
     } catch (_) {}
     return '';
   }

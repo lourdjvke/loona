@@ -2088,6 +2088,13 @@
   function setTabPage(mode, skipUrlSync, usePush) {
     activePageMode = mode === 'search' || mode === 'downloads' ? mode : null;
 
+    if (phoneStage) {
+      phoneStage.classList.toggle('is-tab-page', Boolean(activePageMode));
+    }
+    if (homeTopbar) {
+      homeTopbar.setAttribute('aria-hidden', activePageMode ? 'true' : 'false');
+    }
+
     if (searchPage) {
       var isSearch = activePageMode === 'search';
       searchPage.classList.toggle('is-active', isSearch);

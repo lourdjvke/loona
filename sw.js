@@ -3,8 +3,8 @@
  * Precaches static shell, scripts, styles, ./public/assets images, and offline video assets
  * to enable 100% offline navigation (with query params), OPFS download lookup, and playback.
  */
-var CACHE_NAME = 'loona-v5';
-var RUNTIME_CACHE = 'loona-runtime-v5';
+var CACHE_NAME = 'loona-v6';
+var RUNTIME_CACHE = 'loona-runtime-v6';
 
 var PRECACHE_URLS = [
   './',
@@ -34,11 +34,6 @@ var PRECACHE_URLS = [
   './public/assets/images/loona-logo.svg',
   './public/assets/images/loona-logo-transparent.png',
   './public/assets/images/loona-play-ribbon.jpg',
-  './public/assets/images/profile-stella.png',
-  './public/assets/images/profile-hendrix.png',
-  './public/assets/images/profile-laurie.png',
-  './public/assets/images/profile-baby.png',
-  './public/assets/images/profile-hat.png',
   './public/assets/images/avatar-bw.png',
   './public/assets/images/tile-bird.png',
   './public/assets/images/tile-daffy.png',
@@ -182,8 +177,28 @@ self.addEventListener('fetch', function (event) {
     return;
   }
 
-  // 4. Same-origin static assets & external poster images: Cache First with background refresh
+  // 4. Same-origin code/styles/manifest: Network First with Cache fallback so updates apply immediately
   var isSameOrigin = url.origin === self.location.origin;
+  if (isSameOrigin && /\.(?:html|js|css|json)$/i.test(url.pathname)) {
+    event.respondWith(
+      fetch(request).then(function (networkResponse) {
+        if (networkResponse && networkResponse.status === 200) {
+          var clone = networkResponse.clone();
+          caches.open(CACHE_NAME).then(function (cache) {
+            cache.put(request, clone).catch(function () {});
+          });
+        }
+        return networkResponse;
+      }).catch(function () {
+        return caches.match(request, { ignoreSearch: true }).then(function (cached) {
+          return cached || Response.error();
+        });
+      })
+    );
+    return;
+  }
+
+  // 5. Remaining same-origin static assets & external poster images: Cache First with background refresh
   var targetCache = isSameOrigin ? CACHE_NAME : RUNTIME_CACHE;
 
   event.respondWith(

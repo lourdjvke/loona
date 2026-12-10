@@ -6,9 +6,9 @@
   --card-surface: #0e0e0e;
   --card-border: #1e1e1e;
   --circle-surface: #151515;
-  --netflix-red: #e20001;
-  --netflix-logo-red: #e30913;
-  --netflix-logo-dark: #b20710;
+  --brand-red: #e20001;
+  --brand-logo-red: #e30913;
+  --brand-logo-dark: #b20710;
   --text-primary: #ffffff;
   --text-secondary: #b6b6b6;
   --pill-bg: #ffffff;
@@ -450,7 +450,7 @@ a {
 .carousel-dot.is-active {
   width: 4.8cqw;
   min-width: 16px;
-  background-color: var(--netflix-red);
+  background-color: var(--brand-red);
 }
 
 /* Primary Red CTA Button */
@@ -460,7 +460,7 @@ a {
   height: 16.5cqw;
   min-height: 48px;
   border-radius: 4.5cqw;
-  background-color: var(--netflix-red);
+  background-color: var(--brand-red);
   color: #ffffff;
   font-size: 4.15cqw;
   font-weight: 600;
@@ -509,10 +509,12 @@ a {
   transform: scale(0.92);
 }
 
-.netflix-n-svg {
-  width: 5.5cqw;
-  height: 10cqw;
+.loona-brand-svg {
+  width: 8.8cqw;
+  height: 8.8cqw;
   display: block;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 6px rgba(229, 9, 20, 0.42));
 }
 
 .edit-profiles-btn {
@@ -595,6 +597,53 @@ a {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 4.05cqw;
+}
+
+.profiles-grid.is-empty {
+  grid-template-columns: minmax(0, 48cqw);
+  justify-content: center;
+  margin-top: 3cqw;
+}
+
+.profiles-empty-hint {
+  margin-top: 6cqw;
+  padding: 0 4cqw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3.4cqw;
+  text-align: center;
+}
+
+.profiles-empty-hint[hidden] {
+  display: none;
+}
+
+.profiles-empty-copy {
+  font-size: 3.3cqw;
+  line-height: 1.48;
+  color: var(--text-secondary);
+  max-width: 72cqw;
+}
+
+.guest-browse-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2.2cqw 4.8cqw;
+  border-radius: 999px;
+  border: 1px solid #2b2b2b;
+  background-color: rgba(255, 255, 255, 0.05);
+  color: #ffffff;
+  font-size: 3.2cqw;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 160ms var(--ease-ui), border-color 160ms var(--ease-ui);
+}
+
+.guest-browse-link:hover {
+  background-color: rgba(255, 255, 255, 0.11);
+  border-color: #444444;
 }
 
 /* Profile Cards (exact 100:143 ratio from reference) */
@@ -932,7 +981,7 @@ a {
   height: 12.5cqw;
   min-height: 42px;
   border-radius: 3.5cqw;
-  background-color: var(--netflix-red);
+  background-color: var(--brand-red);
   color: #ffffff;
   font-size: 3.7cqw;
   font-weight: 600;

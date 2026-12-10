@@ -651,3 +651,25 @@ body.is-player-fullscreen .phone-shell {
 }
 
 
+.cinema-poster {
+  color: #8e8e96;
+  font-size: 2.8cqw;
+  padding: 4cqw;
+}
+
+.play-shell.is-loading .play-main-title:empty {
+  width: 68%;
+  height: 7cqw;
+  border-radius: 1.8cqw;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.play-shell.is-loading .play-genres:empty {
+  width: 48%;
+  height: 3cqw;
+  border-radius: 1.2cqw;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+

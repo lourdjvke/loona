@@ -143,6 +143,7 @@
     UrlState.syncThemeColorMeta('#060606');
 
     var gridEl = document.getElementById('profilesGrid');
+    var emptyHintEl = document.getElementById('profilesEmptyHint');
     var toggleEditBtn = document.getElementById('toggleEditBtn');
     var modalEl = document.getElementById('profileModal');
     var modalTitleEl = document.getElementById('profileModalTitle');
@@ -154,16 +155,20 @@
 
     if (!gridEl) return;
 
+    var DEFAULT_AVATAR = './public/assets/images/avatar-bw.png';
     var profiles = Storage.loadProfiles();
-    var isEditMode = UrlState.getSearchParams().get('edit') === '1';
+    var isEditMode = profiles.length > 0 && UrlState.getSearchParams().get('edit') === '1';
     var editingProfileId = null;
-    var selectedAvatar = './public/assets/images/profile-stella.png';
+    var selectedAvatar = DEFAULT_AVATAR;
     var isOnline = true;
 
-    if (toggleEditBtn && isEditMode) {
-      toggleEditBtn.classList.add('is-editing');
-      toggleEditBtn.setAttribute('aria-pressed', 'true');
+    function syncEditToggleUI() {
+      if (!toggleEditBtn) return;
+      toggleEditBtn.hidden = profiles.length === 0;
+      toggleEditBtn.classList.toggle('is-editing', isEditMode);
+      toggleEditBtn.setAttribute('aria-pressed', String(isEditMode));
     }
+    syncEditToggleUI();
 
     function updateAvatarPickerUI() {
       avatarButtons.forEach(function (btn) {
@@ -185,13 +190,13 @@
         editingProfileId = profileToEdit.id;
         modalTitleEl.textContent = 'Edit Profile';
         nameInput.value = profileToEdit.name;
-        selectedAvatar = profileToEdit.avatar;
+        selectedAvatar = profileToEdit.avatar || DEFAULT_AVATAR;
         isOnline = Boolean(profileToEdit.online);
       } else {
         editingProfileId = null;
         modalTitleEl.textContent = 'Add Profile';
         nameInput.value = '';
-        selectedAvatar = './public/assets/images/profile-stella.png';
+        selectedAvatar = DEFAULT_AVATAR;
         isOnline = true;
       }
 
@@ -227,7 +232,16 @@
     }
 
     function renderProfiles() {
+      if (profiles.length === 0 && isEditMode) {
+        isEditMode = false;
+        UrlState.updateSingleParam('edit', null, false);
+      }
+      syncEditToggleUI();
+      if (emptyHintEl) {
+        emptyHintEl.hidden = profiles.length > 0;
+      }
       gridEl.innerHTML = '';
+      gridEl.classList.toggle('is-empty', profiles.length === 0);
       gridEl.classList.toggle('is-edit-mode', isEditMode);
       gridEl.appendChild(createAddCard());
 
@@ -278,9 +292,7 @@
           '<button type="button" class="edit-mini-btn" data-action="toggle">' +
           (profile.online ? 'Set Away' : 'Set Active') +
           '</button>' +
-          (profiles.length > 1
-            ? '<button type="button" class="edit-mini-btn edit-mini-btn--danger" data-action="delete">Delete</button>'
-            : '') +
+          '<button type="button" class="edit-mini-btn edit-mini-btn--danger" data-action="delete">Delete</button>' +
           '</div>';
 
         card.addEventListener('click', function (e) {
@@ -297,6 +309,9 @@
                 profiles = profiles.filter(function (p) {
                   return p.id !== profile.id;
                 });
+                if (Storage.getActiveProfileId() === profile.id) {
+                  Storage.setActiveProfileId('');
+                }
                 Storage.saveProfiles(profiles);
                 renderProfiles();
               }

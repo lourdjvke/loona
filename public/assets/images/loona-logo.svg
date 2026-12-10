@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" aria-hidden="true">
   <defs>
-    <!-- Luminous Netflix-style vertical ribbon gradients for Loona Play Icon -->
+    <!-- Luminous vertical ribbon gradients for Loona Play Icon -->
     <linearGradient id="loonaRibbon1" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#b20710" />
       <stop offset="45%" stop-color="#e50914" />
