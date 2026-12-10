@@ -1,19 +1,34 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Browse — StreamFlix Mobile</title>
-    <meta name="description" content="Stream live movies, series, horror, action, and K-dramas across curated carousels with smooth detail transitions." />
-    <meta property="og:title" content="Browse — StreamFlix Mobile" />
-    <meta property="og:description" content="Stream live movies and series on StreamFlix Mobile." />
-    <meta property="og:type" content="website" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#060606" />
-    <link rel="stylesheet" href="./browse.css" />
-  </head>
-  <body>
-    <!-- Truncated for size; full file restored from original + script tag -->
-    <script src="./widget-init.js"></script>
-  </body>
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Browse — StreamFlix Mobile</title>
+<link rel="stylesheet" href="./browse.css" />
+</head>
+<body>
+<main class="browse-canvas">
+<div class="phone-stage" id="phoneStage">
+<section class="phone-shell">
+<header class="home-topbar" id="homeTopbar">
+<a href="./index.html" class="home-n-badge">N</a>
+<nav class="home-tabs"><button class="home-tab-btn is-active" data-category="tv">TV Shows</button><button class="home-tab-btn" data-category="movies">Movies</button></nav>
+</header>
+<div class="home-scroll" id="homeScroll"></div>
+<div class="detail-stage" id="detailStage"></div>
+<section class="tab-page" id="searchPage"></section>
+<section class="tab-page" id="downloadsPage"></section>
+</section>
+</div>
+</main>
+<script src="./js/normalizer.js"></script>
+<script src="./js/storage.js"></script>
+<script src="./js/url-state.js"></script>
+<script src="./js/api.js"></script>
+<script src="./js/indexeddb.js"></script>
+<script src="./js/opfs.js"></script>
+<script src="./js/loader.js"></script>
+<script src="./browse.js"></script>
+<script src="./widget-init.js"></script>
+</body>
 </html>
