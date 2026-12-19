@@ -2865,15 +2865,15 @@
             var r = btn.getBoundingClientRect();
             StreamFlix.LiquidHud.triggerGatherRipple({ x: e.clientX || (r.left + r.width / 2), y: e.clientY || (r.top + r.height / 2) }, { keep: btn, span: 360 });
           }
-          btn.textContent = 'Sent ✓';
           var targetItem = activeDetailItem || homeHeroItem || heroCarouselItems[0];
           if (!targetItem || !StreamFlix.WifiSync) {
             showToast('Open a movie first to invite');
             return;
           }
+          btn.textContent = 'Sending…';
           var dlList = getCachedSeasonDownloads(targetItem, currentSeason);
           var firstDl = (dlList && dlList[0]) || {};
-          await StreamFlix.WifiSync.sendWatchInvite(peer, {
+          var invRes = await StreamFlix.WifiSync.sendWatchInvite(peer, {
             item: targetItem,
             season: currentSeason,
             epSpec: {
@@ -2883,7 +2883,13 @@
             },
             streamUrl: firstDl.streamUrl || '',
           });
-          showToast('Invited ' + peer.name + ' to Watch Together');
+          if (invRes && invRes.ok) {
+            btn.textContent = 'Sent ✓';
+            showToast('Invited ' + peer.name + ' to Watch Together');
+          } else {
+            btn.textContent = 'Invite';
+            showToast('Could not reach ' + peer.name + ' on Wi-Fi');
+          }
         });
         container.appendChild(row);
       });
@@ -2896,7 +2902,25 @@
     }
     if (StreamFlix.WifiSync) {
       StreamFlix.WifiSync.subscribe(renderWifiPeersContainers);
+      if (StreamFlix.WifiSync.onInvite) {
+        var lastToastedInviteId = '';
+        StreamFlix.WifiSync.onInvite(function (inv) {
+          if (!inv || !inv.sessionId || inv.sessionId === lastToastedInviteId) return;
+          lastToastedInviteId = inv.sessionId;
+          showToast('❄ Watch invite from ' + (inv.hostName || 'Friend') + ' · ' + (inv.title || 'Movie'));
+        });
+      }
       StreamFlix.WifiSync.init();
+      try {
+        var bQs = new URLSearchParams(window.location.search || '');
+        if (bQs.get('joinInvite') === '1' && StreamFlix.WifiSync.getActiveInvite && StreamFlix.WifiSync.getActiveInvite()) {
+          var autoRoute = StreamFlix.WifiSync.acceptActiveInvite();
+          if (autoRoute) {
+            window.location.href = autoRoute;
+            return;
+          }
+        }
+      } catch (_) {}
     }
 
     var homeProfileBtn = document.getElementById('homeProfileBtn');
@@ -2956,7 +2980,7 @@
         if (targetItem && StreamFlix.WifiSync) {
           var dlList = getCachedSeasonDownloads(targetItem, currentSeason);
           var firstDl = (dlList && dlList[0]) || {};
-          await StreamFlix.WifiSync.sendWatchInvite(null, {
+          var bcRes = await StreamFlix.WifiSync.sendWatchInvite(null, {
             item: targetItem,
             season: currentSeason,
             epSpec: {
@@ -2966,7 +2990,7 @@
             },
             streamUrl: firstDl.streamUrl || '',
           });
-          showToast('Broadcast Watch Invite over Wi-Fi');
+          showToast(bcRes && bcRes.ok ? 'Broadcast Watch Invite over Wi-Fi' : 'Connect to Wi-Fi to broadcast invites');
         }
       });
     }

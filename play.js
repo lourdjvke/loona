@@ -166,9 +166,17 @@
         mediaPort: Number(rawQs.get('mediaPort') || '0'),
         mediaId: rawQs.get('mediaId') || '',
         sessionId: rawQs.get('wpSession') || '',
+        initialTimeSec: rawQs.get('wpTime') !== null ? Number(rawQs.get('wpTime')) : null,
+        initialPlaying: rawQs.get('wpPlaying') === '1' ? true : (rawQs.get('wpPlaying') === '0' ? false : null),
+        initialLandscape: rawQs.get('wpLand') === '1',
+        initialVol: rawQs.get('wpVol') !== null ? Number(rawQs.get('wpVol')) : null,
+        initialBright: rawQs.get('wpBright') !== null ? Number(rawQs.get('wpBright')) : null,
       }
     : null;
   var lastRemoteSyncAppliedAt = 0;
+  var receivedFirstRemoteSync = false;
+  var guestTriedLanFallback = false;
+  var activePatchedLanKey = '';
 
   var cachedDownloads =
     (currentItem._seasonDownloads && currentItem._seasonDownloads[currentSeason]) || [];
@@ -682,14 +690,18 @@
         resolvedSrc = opfsBlob;
         playbackState.activeBlobUrl = opfsBlob;
         showToast('Playing offline copy from OPFS');
-      } else if (watchPartyParams && watchPartyParams.hostIp && watchPartyParams.mediaPort && watchPartyParams.mediaId && (isOfflineNow || !remoteOrLocalUrl)) {
+      } else if (watchPartyParams && watchPartyParams.hostIp && watchPartyParams.mediaPort && watchPartyParams.mediaId && (isOfflineNow || !remoteOrLocalUrl || guestTriedLanFallback)) {
         resolvedSrc = StreamFlix.WifiSync
           ? StreamFlix.WifiSync.resolvePeerLanStreamUrl(watchPartyParams.hostIp, watchPartyParams.mediaPort, watchPartyParams.mediaId)
           : '';
-        if (resolvedSrc) showToast('Streaming via Wi-Fi LAN from ' + (watchPartyParams.hostName || 'Host'));
+        if (resolvedSrc) {
+          activePatchedLanKey = watchPartyParams.hostIp + ':' + watchPartyParams.mediaPort + ':' + watchPartyParams.mediaId;
+          showToast('Streaming via Wi-Fi LAN from ' + (watchPartyParams.hostName || 'Host'));
+        }
       } else if (isOfflineNow && !isLocalPrecachedAsset) {
         if (watchPartyParams && watchPartyParams.hostIp && watchPartyParams.mediaPort && watchPartyParams.mediaId && StreamFlix.WifiSync) {
           resolvedSrc = StreamFlix.WifiSync.resolvePeerLanStreamUrl(watchPartyParams.hostIp, watchPartyParams.mediaPort, watchPartyParams.mediaId);
+          activePatchedLanKey = watchPartyParams.hostIp + ':' + watchPartyParams.mediaPort + ':' + watchPartyParams.mediaId;
           showToast('Streaming via Wi-Fi LAN');
         } else {
           resolvedSrc = '';
@@ -739,20 +751,45 @@
         if (isFinite(playVideo.duration) && playVideo.duration > 5) {
           playbackState.durationSec = Math.round(playVideo.duration);
           playbackState.isNativeVideoActive = true;
-          if (playbackState.percent > 0 && playbackState.percent < 99) {
+          if (watchPartyParams && typeof watchPartyParams.initialTimeSec === 'number' && isFinite(watchPartyParams.initialTimeSec) && watchPartyParams.initialTimeSec > 0) {
+            playVideo.currentTime = Math.min(playVideo.duration - 1, watchPartyParams.initialTimeSec);
+            playbackState.percent = clampPercent((playVideo.currentTime / playVideo.duration) * 100);
+            watchPartyParams.initialTimeSec = null;
+          } else if (playbackState.percent > 0 && playbackState.percent < 99) {
             playVideo.currentTime = (playbackState.percent / 100) * playVideo.duration;
           }
         }
-        playbackState.isPlaying = true;
-        playVideo.play().catch(function () {
+        var shouldAutoPlay = true;
+        if (watchPartyParams && typeof watchPartyParams.initialPlaying === 'boolean') {
+          shouldAutoPlay = watchPartyParams.initialPlaying;
+          watchPartyParams.initialPlaying = null;
+        }
+        if (shouldAutoPlay) {
+          playbackState.isPlaying = true;
+          playVideo.play().catch(function () {
+            playbackState.isPlaying = false;
+            renderTimelineUI();
+          });
+        } else {
           playbackState.isPlaying = false;
-          renderTimelineUI();
-        });
+          try { playVideo.pause(); } catch (_) {}
+        }
         renderTimelineUI();
         dismissPlayerLoader();
       };
 
       activeVideoErrorHandler = function () {
+        if (!guestTriedLanFallback && watchPartyParams && watchPartyParams.hostIp && watchPartyParams.mediaPort && watchPartyParams.mediaId && StreamFlix.WifiSync) {
+          guestTriedLanFallback = true;
+          var lanFallback = StreamFlix.WifiSync.resolvePeerLanStreamUrl(watchPartyParams.hostIp, watchPartyParams.mediaPort, watchPartyParams.mediaId);
+          if (lanFallback && playVideo.src !== lanFallback) {
+            activePatchedLanKey = watchPartyParams.hostIp + ':' + watchPartyParams.mediaPort + ':' + watchPartyParams.mediaId;
+            showToast('Switching to host Wi-Fi LAN stream…');
+            playVideo.src = lanFallback;
+            playVideo.load();
+            return;
+          }
+        }
         playbackState.isNativeVideoActive = false;
         playbackState.isPlaying = false;
         playbackState.durationSec = 0;
@@ -1206,7 +1243,7 @@
       } catch (_) {}
     }
     if (window.Mach && window.Mach.device && typeof window.Mach.device.setVolume === 'function') {
-      try { window.Mach.device.setVolume({ percent: clamped }).catch(function () {}); } catch (_) {}
+      try { window.Mach.device.setVolume(clamped, { stream: 'music', showUi: false }).catch(function () {}); } catch (_) {}
     }
     if (liquidHudCtrl && (isVideoInLandscapeMode() || fromRemote)) {
       liquidHudCtrl.update('volume', clamped, !fromRemote);
@@ -1223,7 +1260,7 @@
     var clamped = Math.max(5, Math.min(100, Math.round(pct)));
     currentBrightnessPct = clamped;
     if (window.Mach && window.Mach.device && typeof window.Mach.device.setBrightness === 'function') {
-      try { window.Mach.device.setBrightness({ percent: clamped }).catch(function () {}); } catch (_) {}
+      try { window.Mach.device.setBrightness(clamped).catch(function () {}); } catch (_) {}
     } else if (brightnessTintOverlay) {
       // Visual dimmer fallback in non-APK preview
       brightnessTintOverlay.style.opacity = String(Math.max(0, Math.min(0.72, (100 - clamped) / 130)));
@@ -1827,9 +1864,9 @@
             var r = btn.getBoundingClientRect();
             StreamFlix.LiquidHud.triggerGatherRipple({ x: e.clientX || (r.left + r.width / 2), y: e.clientY || (r.top + r.height / 2) }, { keep: btn, span: 360 });
           }
-          btn.textContent = 'Sent ✓';
+          btn.textContent = 'Sending…';
           var spec = getActiveSpec();
-          await StreamFlix.WifiSync.sendWatchInvite(peer, {
+          var invRes = await StreamFlix.WifiSync.sendWatchInvite(peer, {
             item: currentItem,
             season: currentSeason,
             epSpec: spec,
@@ -1841,19 +1878,179 @@
             volumePct: currentVolumePct,
             brightnessPct: currentBrightnessPct,
           });
-          showToast('Watch Together invite sent to ' + peer.name);
+          if (invRes && invRes.ok) {
+            btn.textContent = 'Sent ✓';
+            showToast('Watch Together invite sent to ' + peer.name);
+          } else {
+            btn.textContent = 'Invite';
+            showToast('Could not reach ' + peer.name + ' on Wi-Fi');
+          }
         });
         playWpList.appendChild(row);
       });
+    }
+
+    function ensurePlayInviteBanner() {
+      var existing = document.getElementById('playWpInviteBanner');
+      if (existing) return existing;
+      var el = document.createElement('div');
+      el.id = 'playWpInviteBanner';
+      el.className = 'play-wp-invite-banner';
+      el.hidden = true;
+      el.innerHTML =
+        '<div class="play-wp-ib-left">' +
+          '<span class="play-wp-ib-icon" aria-hidden="true">❄</span>' +
+          '<div class="play-wp-ib-copy">' +
+            '<div class="play-wp-ib-title" id="playWpIbTitle">Watch Together Invite</div>' +
+            '<div class="play-wp-ib-sub" id="playWpIbSub">Tap Join to sync stream</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="play-wp-ib-actions">' +
+          '<button type="button" class="play-wp-ib-join" id="playWpIbJoin">Join</button>' +
+          '<button type="button" class="play-wp-ib-close" id="playWpIbClose" aria-label="Dismiss invite">✕</button>' +
+        '</div>';
+      document.body.appendChild(el);
+      var jBtn = el.querySelector('#playWpIbJoin');
+      var cBtn = el.querySelector('#playWpIbClose');
+      if (jBtn) {
+        jBtn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          if (!StreamFlix.WifiSync) return;
+          var route = StreamFlix.WifiSync.acceptActiveInvite();
+          if (route) window.location.href = route;
+        });
+      }
+      if (cBtn) {
+        cBtn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          if (StreamFlix.WifiSync) StreamFlix.WifiSync.dismissActiveInvite();
+          el.hidden = true;
+        });
+      }
+      return el;
     }
 
     if (StreamFlix.WifiSync) {
       StreamFlix.WifiSync.subscribe(renderPlayerPeersList);
       StreamFlix.WifiSync.init();
 
-      StreamFlix.WifiSync.onSyncState(function (msg) {
+      // Show floating in-app invite banner on play.html when invited while watching
+      StreamFlix.WifiSync.onInvite(function (inv) {
+        if (!inv) {
+          var hideEl = document.getElementById('playWpInviteBanner');
+          if (hideEl) hideEl.hidden = true;
+          return;
+        }
+        if (watchPartyParams && watchPartyParams.sessionId && inv.sessionId === watchPartyParams.sessionId) {
+          StreamFlix.WifiSync.dismissActiveInvite();
+          return;
+        }
+        var banner = ensurePlayInviteBanner();
+        var tEl = banner.querySelector('#playWpIbTitle');
+        var sEl = banner.querySelector('#playWpIbSub');
+        if (tEl) tEl.textContent = (inv.hostName || 'Friend') + ' · ' + (inv.title || 'Watch Together');
+        if (sEl) sEl.textContent = inv.mediaId ? 'Direct Wi-Fi LAN stream ready' : 'Tap Join to sync stream';
+        banner.hidden = false;
+      });
+
+      // Direct launch via push notification or Dynamic Island -> activate guest session & handshake host immediately
+      if (watchPartyParams && watchPartyParams.role === 'guest') {
+        StreamFlix.WifiSync.setActiveSession({
+          sessionId: watchPartyParams.sessionId || '',
+          role: 'guest',
+          peerIp: watchPartyParams.hostIp || '',
+          peerName: watchPartyParams.hostName || 'Host',
+          hostIp: watchPartyParams.hostIp || '',
+          hostPort: watchPartyParams.hostPort || 47890,
+          mediaId: watchPartyParams.mediaId || '',
+          mediaPort: watchPartyParams.mediaPort || 0,
+        });
+        if (watchPartyParams.sessionId) {
+          var curInv = StreamFlix.WifiSync.getActiveInvite && StreamFlix.WifiSync.getActiveInvite();
+          if (curInv && curInv.sessionId === watchPartyParams.sessionId) {
+            StreamFlix.WifiSync.dismissActiveInvite();
+          }
+        }
+        if (watchPartyParams.initialLandscape && !playbackState.isFullscreen) {
+          window.setTimeout(function () { enterFullscreenLandscape(true); }, 180);
+        }
+        if (typeof watchPartyParams.initialVol === 'number' && isFinite(watchPartyParams.initialVol)) {
+          applyVolumePct(watchPartyParams.initialVol, true);
+        }
+        if (typeof watchPartyParams.initialBright === 'number' && isFinite(watchPartyParams.initialBright)) {
+          applyBrightnessPct(watchPartyParams.initialBright, true);
+        }
+        showToast('Syncing with ' + (watchPartyParams.hostName || 'Host') + '…');
+        var fireJoinAck = function () {
+          StreamFlix.WifiSync.sendJoinAck(watchPartyParams.hostIp, watchPartyParams.hostPort, watchPartyParams.sessionId);
+        };
+        window.setTimeout(fireJoinAck, 300);
+        window.setTimeout(function () {
+          if (!receivedFirstRemoteSync) fireJoinAck();
+        }, 1800);
+      }
+
+      StreamFlix.WifiSync.onSyncState(async function (msg) {
         if (!msg) return;
+
+        // HOST: guest just joined -> expose local file if available and send full live sync + stream URL immediately!
+        if (msg.type === 'loona_watch_join') {
+          showToast((msg.guestName || 'Friend') + ' joined Watch Together');
+          var spec = getActiveSpec();
+          var lanInfo = null;
+          if (StreamFlix.WifiSync.ensureMediaExposedForInvite) {
+            try { lanInfo = await StreamFlix.WifiSync.ensureMediaExposedForInvite(currentItem, spec); } catch (_) {}
+          }
+          broadcastWatchSync({
+            event: 'join_reply',
+            forcePatch: true,
+            streamUrl: playbackState.activeStreamUrl || (spec && spec.streamUrl) || '',
+            mediaPort: lanInfo && lanInfo.port ? Number(lanInfo.port) : 0,
+            mediaId: lanInfo && lanInfo.id ? String(lanInfo.id) : '',
+            hostIp: lanInfo && lanInfo.ipAddress ? lanInfo.ipAddress : '',
+            isPlaying: playbackState.isPlaying,
+            currentTimeSec: playVideo && isFinite(playVideo.currentTime) ? playVideo.currentTime : 0,
+            percent: playbackState.percent,
+            isLandscape: isVideoInLandscapeMode(),
+            volumePct: currentVolumePct,
+            brightnessPct: currentBrightnessPct,
+          });
+          return;
+        }
+
+        // GUEST/PEER: apply live stream patch + orientation + volume + brightness + timeline + play/pause
+        receivedFirstRemoteSync = true;
         lastRemoteSyncAppliedAt = Date.now();
+
+        if (msg.mediaPort && msg.mediaId && (msg.hostIp || msg.fromIp)) {
+          var peerHostIp = msg.hostIp || msg.fromIp;
+          var lanKey = peerHostIp + ':' + msg.mediaPort + ':' + msg.mediaId;
+          if (watchPartyParams) {
+            watchPartyParams.hostIp = peerHostIp;
+            watchPartyParams.mediaPort = Number(msg.mediaPort);
+            watchPartyParams.mediaId = String(msg.mediaId);
+          }
+          var hasPlayableSrc = Boolean(playVideo && playVideo.getAttribute('src'));
+          if ((!hasPlayableSrc || (msg.forcePatch && activePatchedLanKey !== lanKey && (navigator.onLine === false || !playbackState.activeStreamUrl))) && StreamFlix.WifiSync.resolvePeerLanStreamUrl) {
+            var patchedLan = StreamFlix.WifiSync.resolvePeerLanStreamUrl(peerHostIp, msg.mediaPort, msg.mediaId);
+            if (patchedLan) {
+              activePatchedLanKey = lanKey;
+              if (playVideo) {
+                playVideo.src = patchedLan;
+                playVideo.load();
+              }
+              showToast('Patched stream via Wi-Fi LAN');
+            }
+          }
+        } else if (msg.streamUrl && navigator.onLine !== false && (!playVideo || !playVideo.getAttribute('src') || (msg.forcePatch && playbackState.activeStreamUrl !== msg.streamUrl))) {
+          playbackState.activeStreamUrl = msg.streamUrl;
+          if (playVideo) {
+            playVideo.src = msg.streamUrl;
+            playVideo.load();
+          }
+          showToast('Synced stream with host');
+        }
+
         if (typeof msg.isLandscape === 'boolean') {
           if (msg.isLandscape && !playbackState.isFullscreen) {
             enterFullscreenLandscape(true);
@@ -1867,19 +2064,27 @@
         if (typeof msg.brightnessPct === 'number') {
           applyBrightnessPct(msg.brightnessPct, true);
         }
-        if (playVideo && isFinite(playVideo.duration) && typeof msg.currentTimeSec === 'number') {
-          if (Math.abs((playVideo.currentTime || 0) - msg.currentTimeSec) > 1.8) {
-            playVideo.currentTime = msg.currentTimeSec;
-            playbackState.percent = clampPercent((msg.currentTimeSec / playVideo.duration) * 100);
+        if (playVideo && typeof msg.currentTimeSec === 'number' && isFinite(msg.currentTimeSec)) {
+          if (isFinite(playVideo.duration) && playVideo.duration > 1) {
+            if (Math.abs((playVideo.currentTime || 0) - msg.currentTimeSec) > 1.2) {
+              playVideo.currentTime = Math.min(playVideo.duration - 0.5, msg.currentTimeSec);
+              playbackState.percent = clampPercent((playVideo.currentTime / playVideo.duration) * 100);
+            }
+          } else if (watchPartyParams) {
+            watchPartyParams.initialTimeSec = msg.currentTimeSec;
           }
         }
-        if (typeof msg.isPlaying === 'boolean' && msg.isPlaying !== playbackState.isPlaying) {
-          playbackState.isPlaying = msg.isPlaying;
-          if (playVideo) {
-            if (msg.isPlaying) playVideo.play().catch(function () {});
-            else playVideo.pause();
+        if (typeof msg.isPlaying === 'boolean') {
+          if (playVideo && isFinite(playVideo.duration) && playVideo.duration > 1) {
+            if (msg.isPlaying !== playbackState.isPlaying) {
+              playbackState.isPlaying = msg.isPlaying;
+              if (msg.isPlaying) playVideo.play().catch(function () {});
+              else playVideo.pause();
+              renderTimelineUI();
+            }
+          } else if (watchPartyParams) {
+            watchPartyParams.initialPlaying = msg.isPlaying;
           }
-          renderTimelineUI();
         }
       });
     }
@@ -1908,7 +2113,7 @@
           StreamFlix.LiquidHud.triggerGatherRipple({ x: e.clientX || (r.left + r.width / 2), y: e.clientY || (r.top + r.height / 2) }, { keep: playWpBroadcastBtn, span: 400 });
         }
         var spec = getActiveSpec();
-        await StreamFlix.WifiSync.sendWatchInvite(null, {
+        var bcRes = await StreamFlix.WifiSync.sendWatchInvite(null, {
           item: currentItem,
           season: currentSeason,
           epSpec: spec,
@@ -1920,7 +2125,7 @@
           volumePct: currentVolumePct,
           brightnessPct: currentBrightnessPct,
         });
-        showToast('Sent Watch Invite to nearby Loona peers');
+        showToast(bcRes && bcRes.ok ? 'Sent Watch Invite to nearby Loona peers' : 'Connect to Wi-Fi to broadcast invites');
       });
     }
 

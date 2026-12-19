@@ -88,24 +88,38 @@
     return { mode: mode, alias: alias, christmasWindow: isChristmasSeason() };
   }
 
-  function buildChristmasInviteNotificationPayload(invite) {
+  function normalizeAppRoute(rawRoute) {
+    var r = String(rawRoute || '').trim();
+    if (!r) return 'browse.html?joinInvite=1';
+    while (r.indexOf('./') === 0) r = r.slice(2);
+    if (r.charAt(0) === '/') r = r.slice(1);
+    return r || 'browse.html?joinInvite=1';
+  }
+
+  function buildChristmasInviteNotificationPayload(invite, options) {
+    var opts = options || {};
     var hostName = (invite && invite.hostName) || 'Friend';
     var titleText = (invite && invite.title) || 'a movie';
     var subtitleLine = (invite && invite.epLabel) ? titleText + ' • ' + invite.epLabel : titleText;
-    return {
+    var route = normalizeAppRoute(invite && invite.joinRoute ? invite.joinRoute : 'browse.html?joinInvite=1');
+    var payload = {
+      id: 77401,
       title: '❄ Watch Together · ' + hostName,
       body: 'Join ' + subtitleLine + ' in sync over Wi-Fi',
       tag: 'loona_watch_invite',
       channelId: 'loona_watch_sync',
       channelName: 'Watch Party Invites',
-      iconBase64: CHRISTMAS_MONO_DATA_URI,
       smallIconMonochrome: true,
       accentColor: '#FFFFFF',
       ongoing: false,
       autoCancel: true,
       priority: 'high',
-      route: invite && invite.joinRoute ? invite.joinRoute : 'browse.html?joinInvite=1',
+      route: route,
     };
+    if (!opts.compact) {
+      payload.iconBase64 = CHRISTMAS_MONO_DATA_URI;
+    }
+    return payload;
   }
 
   function updateForegroundMonitoringCopy(statusTitle, statusBody) {
@@ -177,6 +191,7 @@
     getSavedIconPreference: getSavedIconPreference,
     resolveEffectiveIconAlias: resolveEffectiveIconAlias,
     applyAppIconTheme: applyAppIconTheme,
+    normalizeAppRoute: normalizeAppRoute,
     buildChristmasInviteNotificationPayload: buildChristmasInviteNotificationPayload,
     updateForegroundMonitoringCopy: updateForegroundMonitoringCopy,
     bootstrapMachRuntime: bootstrapMachRuntime,
