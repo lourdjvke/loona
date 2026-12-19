@@ -3,8 +3,8 @@
  * Precaches static shell, scripts, styles, ./public/assets images, and offline video assets
  * to enable 100% offline navigation (with query params), OPFS download lookup, and playback.
  */
-var CACHE_NAME = 'loona-v6';
-var RUNTIME_CACHE = 'loona-runtime-v6';
+var CACHE_NAME = 'loona-v8';
+var RUNTIME_CACHE = 'loona-runtime-v8';
 
 var PRECACHE_URLS = [
   './',
@@ -25,6 +25,14 @@ var PRECACHE_URLS = [
   './js/indexeddb.js',
   './js/opfs.js',
   './js/loader.js',
+  './js/mach-config.js',
+  './js/liquid-hud.js',
+  './js/wifi-sync.js',
+  './js/island-controller.js',
+  './public/assets/images/loona-icon-christmas.jpg',
+  './public/assets/images/loona-icon-default.jpg',
+  './public/assets/images/loona-icon-grime.jpg',
+  './public/assets/images/loona-splash-christmas.jpg',
   './manifest.json',
   './public/manifest.json',
   './public/icon.svg',
