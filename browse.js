@@ -141,6 +141,8 @@
   var homeTypeFilter = document.getElementById('homeTypeFilter');
   var filteredRailCount = document.getElementById('filteredRailCount');
 
+  var railChristmas2026 = document.getElementById('railChristmas2026');
+  var dynamicCategoriesWrap = document.getElementById('dynamicCategoriesWrap');
   var railContinue = document.getElementById('railContinue');
   var railFiltered = document.getElementById('railFiltered');
   var railTop10 = document.getElementById('railTop10');
@@ -1718,6 +1720,16 @@
         return i.year === 2026;
       });
       heading = '2026 Releases';
+    } else if (chip === 'christmas') {
+      if (searchGridHeading) searchGridHeading.textContent = 'Loading Christmas 2026...';
+      if (searchGridCount) searchGridCount.textContent = '';
+      renderSearchSkeletonGrid(6);
+      try {
+        filtered = await Api.fetchChristmas2026();
+      } catch (_) {
+        filtered = pool.filter(function (i) { return /christmas|santa|holiday|grinch|klaus/i.test(i.cleanTitle || ''); });
+      }
+      heading = 'Christmas 2026 & Animations';
     } else if (chip === 'horror' || chip === 'action' || chip === 'korean' || chip === 'animation') {
       if (searchGridHeading) searchGridHeading.textContent = 'Loading ' + chip + '...';
       if (searchGridCount) searchGridCount.textContent = '';
@@ -2050,6 +2062,7 @@
       });
     }
 
+    if (typeof renderLibraryExtras === 'function') renderLibraryExtras();
     // Saved to My List grid underneath Downloads
     if (savedListBlock && savedGrid) {
       var savedItems = Array.from(savedSet).map(lookupTitle).filter(Boolean);
@@ -2303,7 +2316,8 @@
       if (activeCategoryLabel) {
         activeCategoryLabel.textContent = card.getAttribute('data-cat-title') || selectedApiCategory;
       }
-      updateFilteredCategoryRail();
+      renderOrOffline(renderPosterRail, railChristmas2026, christmas2026, 'year');
+    updateFilteredCategoryRail();
       syncUrlState(false);
     });
   });
@@ -2547,6 +2561,7 @@
       Api.fetchFeed('thriller'),
       Api.fetchFeed('comedy'),
       Api.fetchHeroSpotlightByQueries(HERO_SPOTLIGHT_QUERIES),
+      Api.fetchChristmas2026(),
     ]);
 
     var latest = results[0].status === 'fulfilled' ? results[0].value : [];
@@ -2559,6 +2574,7 @@
     var thriller = results[7].status === 'fulfilled' ? results[7].value : [];
     var comedy = results[8].status === 'fulfilled' ? results[8].value : [];
     var spotlight = results[9].status === 'fulfilled' ? results[9].value : [];
+    var christmas2026 = results[10] && results[10].status === 'fulfilled' ? results[10].value : [];
 
     var heroPool =
       spotlight.length > 0
@@ -2611,6 +2627,7 @@
 
     renderOrOffline(renderFamilyRail, railAnimation, animation);
     renderOrOffline(renderPosterRail, railAction, action, 'year');
+    hydrateExpandedCategories();
 
     if (activePageMode === 'search') {
       refreshSearchView();
@@ -2627,6 +2644,457 @@
       renderDownloadsPage();
     }
   });
+
+  /* ========================================================================
+     15. EXPANDED API CATEGORIES, APPLE MUSIC LIBRARY UI & WI-FI WATCH PARTY
+     ======================================================================== */
+  var EXPANDED_CATEGORIES = [
+    { slug: 'sci-fi', title: 'Sci-Fi & Future', wide: false },
+    { slug: 'fantasy', title: 'Fantasy Worlds', wide: false },
+    { slug: 'korean', title: 'Korean Hits', wide: false },
+    { slug: 'drama', title: 'Acclaimed Drama', wide: false },
+    { slug: 'family', title: 'Family Favorites', wide: false },
+    { slug: 'anime', title: 'Anime Series & Films', wide: false },
+    { slug: 'crime', title: 'Crime & Mystery', wide: false },
+    { slug: 'adventure', title: 'Epic Adventure', wide: false },
+    { slug: 'documentary', title: 'Documentaries', wide: true },
+    { slug: '2026', title: 'More 2026 Releases', wide: true },
+  ];
+
+  async function hydrateExpandedCategories() {
+    if (!dynamicCategoriesWrap) return;
+    var settled = await Promise.allSettled(
+      EXPANDED_CATEGORIES.map(function (c) {
+        return Api.fetchFeed(c.slug);
+      })
+    );
+    dynamicCategoriesWrap.innerHTML = '';
+    EXPANDED_CATEGORIES.forEach(function (cat, idx) {
+      var res = settled[idx];
+      var list = res && res.status === 'fulfilled' && Array.isArray(res.value) ? res.value : [];
+      if (list.length === 0) return;
+      var sec = document.createElement('section');
+      sec.className = 'carousel-section';
+      sec.setAttribute('aria-label', cat.title);
+      sec.innerHTML =
+        '<div class="carousel-header">' +
+        '<h2 class="section-heading">' + escapeHtml(cat.title) + '</h2>' +
+        '<span class="section-sub">' + list.length + ' titles</span>' +
+        '</div>' +
+        '<div class="rail-scroller"></div>';
+      var scroller = sec.querySelector('.rail-scroller');
+      if (cat.wide) {
+        renderWideRail(scroller, list);
+      } else {
+        renderPosterRail(scroller, list, 'year');
+      }
+      dynamicCategoriesWrap.appendChild(sec);
+    });
+  }
+
+  function renderLibraryExtras() {
+    var Storage = StreamFlix.Storage;
+    var viewer = Storage.getViewerProfile ? Storage.getViewerProfile() : { name: 'You', avatar: './public/assets/images/avatar-bw.png' };
+    var libAvatarImg = document.getElementById('libAvatarImg');
+    var libViewerNameLabel = document.getElementById('libViewerNameLabel');
+    var libValViewer = document.getElementById('libValViewer');
+    var libValDownloads = document.getElementById('libValDownloads');
+    var libValSaved = document.getElementById('libValSaved');
+    var libValIcon = document.getElementById('libValIcon');
+    var libArtGrid = document.getElementById('libArtGrid');
+
+    if (homeAvatarImg) homeAvatarImg.src = viewer.avatar;
+    if (libAvatarImg) libAvatarImg.src = viewer.avatar;
+    if (libViewerNameLabel) libViewerNameLabel.textContent = viewer.name;
+    if (libValViewer) libValViewer.textContent = viewer.name;
+
+    var shows = OPFS.getAllShows ? OPFS.getAllShows() : [];
+    var savedItems = Array.from(savedSet).map(function (id) { return lookupTitle(id); }).filter(Boolean);
+    if (libValDownloads) libValDownloads.textContent = shows.length + (shows.length === 1 ? ' title' : ' titles');
+    if (libValSaved) libValSaved.textContent = String(savedItems.length);
+
+    var pref = StreamFlix.MachConfig ? StreamFlix.MachConfig.getSavedIconPreference() : 'auto';
+    if (libValIcon) libValIcon.textContent = pref === 'grime' ? 'Grime' : pref === 'default' ? 'Default' : 'Auto';
+    document.querySelectorAll('.icon-theme-card').forEach(function (card) {
+      card.classList.toggle('is-selected', card.getAttribute('data-icon-theme') === pref);
+    });
+
+    // Apple Music 3-column square artwork showcase combining Offline + Saved + Watch History
+    if (libArtGrid) {
+      var artPool = [];
+      var seenIds = new Set();
+      shows.forEach(function (s) {
+        var obj = itemFromOpfsShow(s);
+        if (obj && !seenIds.has(obj.id)) {
+          seenIds.add(obj.id);
+          artPool.push(obj);
+        }
+      });
+      savedItems.forEach(function (it) {
+        if (it && !seenIds.has(it.id)) {
+          seenIds.add(it.id);
+          artPool.push(it);
+        }
+      });
+      if (artPool.length < 6) {
+        heroCarouselItems.slice(0, 6).forEach(function (it) {
+          if (it && !seenIds.has(it.id)) {
+            seenIds.add(it.id);
+            artPool.push(it);
+          }
+        });
+      }
+      libArtGrid.innerHTML = '';
+      artPool.slice(0, 6).forEach(function (item) {
+        var card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'lib-art-card';
+        card.innerHTML =
+          '<div class="lib-art-thumb">' +
+          '<img src="' + escapeHtml(toImgSrc(item.poster)) + '" alt="' + escapeHtml(item.cleanTitle) + '" referrerpolicy="no-referrer" />' +
+          '</div>' +
+          '<div class="lib-art-caption">' + escapeHtml(item.cleanTitle) + '</div>';
+        card.addEventListener('click', function () {
+          openDetail(item);
+        });
+        libArtGrid.appendChild(card);
+      });
+    }
+
+    var viewerNameInput = document.getElementById('libViewerNameInput');
+    if (viewerNameInput && document.activeElement !== viewerNameInput) {
+      viewerNameInput.value = viewer.name;
+    }
+    document.querySelectorAll('.lib-av-opt').forEach(function (btn) {
+      btn.classList.toggle('is-selected', btn.getAttribute('data-av') === viewer.avatar);
+    });
+  }
+
+  function renderWifiPeersContainers(snap) {
+    var peers = (snap && snap.peers) || [];
+    var loonaPeers = (snap && snap.loonaPeers) || [];
+    var detailWifiBtn = document.getElementById('detailWifiBtn');
+    var detailWifiCount = document.getElementById('detailWifiCount');
+    if (detailWifiBtn) {
+      detailWifiBtn.classList.toggle('has-peers', peers.length > 0);
+    }
+    if (detailWifiCount) {
+      detailWifiCount.hidden = peers.length === 0;
+      detailWifiCount.textContent = String(peers.length);
+    }
+
+    var libValWifi = document.getElementById('libValWifi');
+    if (libValWifi) {
+      libValWifi.textContent = peers.length > 0 ? peers.length + ' nearby' : 'No peers';
+    }
+    var libWifiStatusText = document.getElementById('libWifiStatusText');
+    if (libWifiStatusText) {
+      var ipTxt = snap && snap.wifiStatus && snap.wifiStatus.ip ? 'Your IP: ' + snap.wifiStatus.ip : 'Connect to same Wi-Fi';
+      libWifiStatusText.textContent = peers.length > 0
+        ? peers.length + ' Loona device' + (peers.length > 1 ? 's' : '') + ' found • ' + ipTxt
+        : 'Scanning local Wi-Fi for Loona peers • ' + ipTxt;
+    }
+
+    // Slim Watch Party Invite Bar directly below Hero Header
+    var bar = document.getElementById('watchPartyInviteBar');
+    var wibTitle = document.getElementById('wibTitle');
+    var wibSub = document.getElementById('wibSub');
+    var homeInviteDot = document.getElementById('homeInviteDot');
+    var libInviteDot = document.getElementById('libInviteDot');
+    var inv = snap && snap.activeInvite;
+    if (bar) {
+      if (inv) {
+        bar.hidden = false;
+        if (wibTitle) wibTitle.textContent = (inv.hostName || 'Friend') + ' · ' + (inv.title || 'Watch Together');
+        if (wibSub) wibSub.textContent = inv.mediaId ? 'Direct Wi-Fi LAN Stream & Sync Ready' : 'Tap Join for synced playback';
+      } else {
+        bar.hidden = true;
+      }
+    }
+    if (homeInviteDot) homeInviteDot.hidden = !inv;
+    if (libInviteDot) libInviteDot.hidden = !inv;
+
+    // Render peer rows inside Library & Detail Modal
+    ['libWifiPeersList', 'wpModalList'].forEach(function (cid) {
+      var container = document.getElementById(cid);
+      if (!container) return;
+      container.innerHTML = '';
+      if (peers.length === 0) {
+        container.innerHTML = '<div class="sheet-empty" style="padding:3cqw 0;">No Loona peers detected on Wi-Fi yet</div>';
+        return;
+      }
+      peers.forEach(function (peer) {
+        var row = document.createElement('div');
+        row.className = 'wp-peer-row';
+        row.innerHTML =
+          '<div class="wp-peer-info">' +
+          '<img class="wp-peer-avatar" src="' + escapeHtml(peer.avatar || './public/assets/images/avatar-bw.png') + '" alt="" />' +
+          '<div>' +
+          '<div class="wp-peer-name">' + escapeHtml(peer.name) + '</div>' +
+          '<div class="wp-peer-meta">' + (peer.hasLoona ? 'Loona Installed' : 'On Same Wi-Fi') + ' • ' + escapeHtml(peer.ip) + '</div>' +
+          '</div>' +
+          '</div>' +
+          '<button type="button" class="wp-invite-btn">Invite</button>';
+        var btn = row.querySelector('.wp-invite-btn');
+        btn.addEventListener('click', async function (e) {
+          if (StreamFlix.LiquidHud && StreamFlix.LiquidHud.triggerGatherRipple) {
+            var r = btn.getBoundingClientRect();
+            StreamFlix.LiquidHud.triggerGatherRipple({ x: e.clientX || (r.left + r.width / 2), y: e.clientY || (r.top + r.height / 2) }, { keep: btn, span: 360 });
+          }
+          btn.textContent = 'Sent ✓';
+          var targetItem = activeDetailItem || homeHeroItem || heroCarouselItems[0];
+          if (!targetItem || !StreamFlix.WifiSync) {
+            showToast('Open a movie first to invite');
+            return;
+          }
+          var dlList = getCachedSeasonDownloads(targetItem, currentSeason);
+          var firstDl = (dlList && dlList[0]) || {};
+          await StreamFlix.WifiSync.sendWatchInvite(peer, {
+            item: targetItem,
+            season: currentSeason,
+            epSpec: {
+              epKey: activeDetailEpKey || (targetItem.mediaType === 'series' ? 's' + currentSeason + '-e1' : 'movie'),
+              episodeIndex: currentEpisodeIndex || 0,
+              streamUrl: firstDl.streamUrl || '',
+            },
+            streamUrl: firstDl.streamUrl || '',
+          });
+          showToast('Invited ' + peer.name + ' to Watch Together');
+        });
+        container.appendChild(row);
+      });
+    });
+  }
+
+  function initV2Interactions() {
+    if (StreamFlix.MachConfig) {
+      StreamFlix.MachConfig.bootstrapMachRuntime();
+    }
+    if (StreamFlix.WifiSync) {
+      StreamFlix.WifiSync.subscribe(renderWifiPeersContainers);
+      StreamFlix.WifiSync.init();
+    }
+
+    var homeProfileBtn = document.getElementById('homeProfileBtn');
+    if (homeProfileBtn) {
+      homeProfileBtn.addEventListener('click', function () {
+        setTabPage('downloads', false, true);
+      });
+    }
+
+    // Watch Party Slim Bar buttons
+    var wibJoinBtn = document.getElementById('wibJoinBtn');
+    if (wibJoinBtn) {
+      wibJoinBtn.addEventListener('click', function () {
+        if (!StreamFlix.WifiSync) return;
+        var route = StreamFlix.WifiSync.acceptActiveInvite();
+        if (route) {
+          window.location.href = route;
+        }
+      });
+    }
+    var wibDismissBtn = document.getElementById('wibDismissBtn');
+    if (wibDismissBtn) {
+      wibDismissBtn.addEventListener('click', function () {
+        if (StreamFlix.WifiSync) StreamFlix.WifiSync.dismissActiveInvite();
+      });
+    }
+
+    // Detail Compact Wi-Fi Button + Modal
+    var detailWifiBtn = document.getElementById('detailWifiBtn');
+    var watchPartyModal = document.getElementById('watchPartyModal');
+    var wpModalCloseBtn = document.getElementById('wpModalCloseBtn');
+    var wpBroadcastBtn = document.getElementById('wpBroadcastBtn');
+
+    if (detailWifiBtn && watchPartyModal) {
+      detailWifiBtn.addEventListener('click', function () {
+        watchPartyModal.hidden = false;
+        if (StreamFlix.WifiSync) StreamFlix.WifiSync.refreshPeers();
+      });
+    }
+    if (wpModalCloseBtn && watchPartyModal) {
+      wpModalCloseBtn.addEventListener('click', function () {
+        watchPartyModal.hidden = true;
+      });
+    }
+    if (watchPartyModal) {
+      watchPartyModal.addEventListener('click', function (e) {
+        if (e.target === watchPartyModal) watchPartyModal.hidden = true;
+      });
+    }
+    if (wpBroadcastBtn) {
+      wpBroadcastBtn.addEventListener('click', async function (e) {
+        if (StreamFlix.LiquidHud && StreamFlix.LiquidHud.triggerGatherRipple) {
+          var r = wpBroadcastBtn.getBoundingClientRect();
+          StreamFlix.LiquidHud.triggerGatherRipple({ x: e.clientX || (r.left + r.width / 2), y: e.clientY || (r.top + r.height / 2) }, { keep: wpBroadcastBtn, span: 400 });
+        }
+        var targetItem = activeDetailItem || homeHeroItem;
+        if (targetItem && StreamFlix.WifiSync) {
+          var dlList = getCachedSeasonDownloads(targetItem, currentSeason);
+          var firstDl = (dlList && dlList[0]) || {};
+          await StreamFlix.WifiSync.sendWatchInvite(null, {
+            item: targetItem,
+            season: currentSeason,
+            epSpec: {
+              epKey: activeDetailEpKey || (targetItem.mediaType === 'series' ? 's' + currentSeason + '-e1' : 'movie'),
+              episodeIndex: currentEpisodeIndex || 0,
+              streamUrl: firstDl.streamUrl || '',
+            },
+            streamUrl: firstDl.streamUrl || '',
+          });
+          showToast('Broadcast Watch Invite over Wi-Fi');
+        }
+      });
+    }
+
+    // Apple Music Library collapsible panels
+    var panelMap = {
+      downloads: 'libPanelDownloads',
+      saved: 'savedListBlock',
+      viewer: 'libPanelViewer',
+      icons: 'libPanelIcons',
+      wifi: 'libPanelWifi',
+      system: 'libPanelSystem',
+    };
+    document.querySelectorAll('[data-lib-panel]').forEach(function (row) {
+      row.addEventListener('click', function () {
+        var key = row.getAttribute('data-lib-panel');
+        var targetId = panelMap[key];
+        var target = targetId && document.getElementById(targetId);
+        if (!target) return;
+        var willShow = target.hidden;
+        Object.keys(panelMap).forEach(function (k) {
+          if (k === 'downloads' || k === 'saved') return;
+          var p = document.getElementById(panelMap[k]);
+          if (p) p.hidden = true;
+        });
+        target.hidden = !willShow;
+        if (key === 'wifi' && StreamFlix.WifiSync) {
+          StreamFlix.WifiSync.refreshPeers();
+        }
+        if (target && !target.hidden) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      });
+    });
+
+    var libAvatarBtn = document.getElementById('libAvatarBtn');
+    if (libAvatarBtn) {
+      libAvatarBtn.addEventListener('click', function () {
+        var p = document.getElementById('libPanelViewer');
+        if (p) {
+          p.hidden = !p.hidden;
+          if (!p.hidden) p.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      });
+    }
+
+    // Inline "Who's Watching" editor
+    var libViewerForm = document.getElementById('libViewerForm');
+    var selectedAv = StreamFlix.Storage.getViewerProfile().avatar;
+    document.querySelectorAll('.lib-av-opt').forEach(function (opt) {
+      opt.addEventListener('click', function () {
+        selectedAv = opt.getAttribute('data-av') || selectedAv;
+        document.querySelectorAll('.lib-av-opt').forEach(function (b) {
+          b.classList.toggle('is-selected', b.getAttribute('data-av') === selectedAv);
+        });
+      });
+    });
+    if (libViewerForm) {
+      libViewerForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var inp = document.getElementById('libViewerNameInput');
+        var newName = (inp ? inp.value : '').trim() || 'You';
+        StreamFlix.Storage.saveViewerProfile({ name: newName, avatar: selectedAv });
+        renderLibraryExtras();
+        if (StreamFlix.WifiSync) StreamFlix.WifiSync.init();
+        showToast('Updated viewer · ' + newName);
+      });
+    }
+
+    // App Icon Theme switcher (Default | Grime | Auto)
+    document.querySelectorAll('.icon-theme-card').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        var theme = btn.getAttribute('data-icon-theme') || 'auto';
+        if (StreamFlix.MachConfig) {
+          var res = await StreamFlix.MachConfig.applyAppIconTheme(theme);
+          renderLibraryExtras();
+          showToast('App Icon: ' + (theme === 'auto' ? 'Auto (' + res.alias + ')' : theme));
+        }
+      });
+    });
+
+    // Scan Wi-Fi Peers button
+    var libScanWifiBtn = document.getElementById('libScanWifiBtn');
+    if (libScanWifiBtn) {
+      libScanWifiBtn.addEventListener('click', async function () {
+        if (StreamFlix.WifiSync) {
+          await StreamFlix.WifiSync.refreshPeers();
+          showToast('Wi-Fi peer scan updated');
+        }
+      });
+    }
+
+    // Library Top "..." Refresh Cache
+    var libRefreshBtn = document.getElementById('libRefreshBtn');
+    if (libRefreshBtn) {
+      libRefreshBtn.addEventListener('click', async function () {
+        Api.clearCatalogCache();
+        showToast('Refreshing live catalog...');
+        await hydrateAllCarousels();
+        renderLibraryExtras();
+      });
+    }
+
+    // Test Top-Attached Dynamic Island + Grant Permissions + Clear Cache
+    var btnPreviewIsland = document.getElementById('btnPreviewIsland');
+    if (btnPreviewIsland) {
+      btnPreviewIsland.addEventListener('click', async function () {
+        var sample = homeHeroItem || heroCarouselItems[0] || { cleanTitle: 'Christmas at the Kringles', poster: './public/assets/images/loona-icon-christmas.jpg' };
+        if (StreamFlix.Island) {
+          var ok = await StreamFlix.Island.showOrUpdateMediaIsland({
+            title: sample.cleanTitle || 'Loona',
+            subtitle: 'Christmas 2026 • Playing Next Ready',
+            poster: sample.poster || './public/assets/images/loona-icon-christmas.jpg',
+            percent: 38,
+            elapsedSec: 76,
+            durationSec: 210,
+            isPlaying: true,
+            route: 'browse.html',
+            queue: heroCarouselItems.slice(1, 4).map(function (it, idx) {
+              return { title: it.cleanTitle, sub: it.year || 'Up Next', thumb: it.poster, epKey: 'hero-' + idx, episodeIndex: idx, route: 'browse.html?title=' + encodeURIComponent(it.id) };
+            }),
+          }, true);
+          showToast(ok ? 'Dynamic Island anchored at top' : 'Install APK to launch native Dynamic Island');
+        }
+      });
+    }
+
+    var btnReqPerms = document.getElementById('btnReqPerms');
+    if (btnReqPerms) {
+      btnReqPerms.addEventListener('click', async function () {
+        if (window.Mach) {
+          try { if (Mach.notifications && Mach.notifications.requestPermission) await Mach.notifications.requestPermission(); } catch (_) {}
+          try { if (Mach.overlay && Mach.overlay.requestPermission) await Mach.overlay.requestPermission(); } catch (_) {}
+          try { if (Mach.background && Mach.background.ensureUnrestricted) await Mach.background.ensureUnrestricted(); } catch (_) {}
+          try { if (Mach.wifi && Mach.wifi.requestPermissions) await Mach.wifi.requestPermissions(); } catch (_) {}
+          showToast('Native permissions requested');
+        } else {
+          showToast('Open in Loona APK to grant Android permissions');
+        }
+      });
+    }
+
+    var btnClearCache = document.getElementById('btnClearCache');
+    if (btnClearCache) {
+      btnClearCache.addEventListener('click', function () {
+        var count = Api.clearCatalogCache();
+        showToast('Cleared ' + count + ' cached catalog items');
+      });
+    }
+
+    renderLibraryExtras();
+  }
 
   async function bootstrapBrowsePage() {
     UrlState.syncThemeColorMeta('#060606');
@@ -2650,6 +3118,7 @@
         showToast('Continuing ' + resumedCount + ' saved OPFS download' + (resumedCount > 1 ? 's' : ''));
       }
 
+      initV2Interactions();
       await restoreStateFromUrl();
       await hydrateAllCarousels();
       startHeroAutoSlide();

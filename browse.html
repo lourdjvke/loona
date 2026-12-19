@@ -3,15 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Browse — StreamFlix Mobile</title>
+    <title>Browse — Loona</title>
     <meta
       name="description"
       content="Stream live movies, series, horror, action, and K-dramas across curated carousels with smooth detail transitions."
     />
-    <meta property="og:title" content="Browse — StreamFlix Mobile" />
+    <meta property="og:title" content="Browse — Loona" />
     <meta
       property="og:description"
-      content="Stream live movies and series on StreamFlix Mobile."
+      content="Stream live movies and series on Loona."
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -48,9 +48,10 @@
               <button type="button" class="home-tab-btn" data-category="movies">Movies</button>
             </nav>
 
-            <a href="./profiles.html" class="home-avatar-link" aria-label="Switch profile">
-              <img id="homeAvatarImg" src="./public/assets/images/avatar-bw.png" alt="User profile" />
-            </a>
+            <button type="button" class="home-avatar-link" id="homeProfileBtn" aria-label="Library and settings">
+              <img id="homeAvatarImg" src="./public/assets/images/avatar-bw.png" alt="Viewer" />
+              <span class="avatar-invite-dot" id="homeInviteDot" hidden></span>
+            </button>
           </header>
 
           <!-- ================================================================
@@ -142,6 +143,32 @@
             <!-- Curated Carousels (Honest image + text skeletons until live catalog resolves) -->
             <div class="home-carousels-wrap">
               <div class="hero-dots" id="heroDots" role="tablist" aria-label="Featured titles"></div>
+              <!-- Slim Wi-Fi Watch Party Invite Bar directly below hero header -->
+              <div class="watch-invite-bar" id="watchPartyInviteBar" hidden>
+                <div class="wib-left">
+                  <span class="wib-tag" aria-hidden="true">❄</span>
+                  <div class="wib-copy">
+                    <div class="wib-title" id="wibTitle">Watch Together Invite</div>
+                    <div class="wib-sub" id="wibSub">Tap Join to sync stream</div>
+                  </div>
+                </div>
+                <div class="wib-actions">
+                  <button type="button" class="wib-join-btn" id="wibJoinBtn">Join</button>
+                  <button type="button" class="wib-dismiss-btn" id="wibDismissBtn" aria-label="Dismiss invite">✕</button>
+                </div>
+              </div>
+              <!-- Christmas 2026 Curated Carousel -->
+              <section class="carousel-section" id="christmas2026Section" aria-label="Christmas 2026">
+                <div class="carousel-header">
+                  <h2 class="section-heading">Christmas 2026</h2>
+                  <span class="section-sub">Holiday &amp; Animation</span>
+                </div>
+                <div class="rail-scroller" id="railChristmas2026">
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
+                  <div class="skeleton-card"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
+                </div>
+              </section>
 
               <!-- Carousel 1: Continue watching -->
               <section class="carousel-section" aria-label="Continue watching">
@@ -251,6 +278,8 @@
                   <div class="skeleton-card"><div class="skeleton-thumb"></div><div class="sk-bar sk-card-title"></div><div class="sk-bar sk-card-meta"></div></div>
                 </div>
               </section>
+              <!-- Dynamic Expanded Categories from Movies Worker -->
+              <div id="dynamicCategoriesWrap"></div>
             </div>
           </div>
 
@@ -273,6 +302,14 @@
               </button>
 
               <div class="detail-topbar-right">
+                <button type="button" class="wifi-mini-btn" id="detailWifiBtn" aria-label="Watch together over Wi-Fi">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+                    <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+                    <line x1="12" y1="20" x2="12.01" y2="20" />
+                  </svg>
+                  <span class="wifi-mini-count" id="detailWifiCount" hidden>0</span>
+                </button>
                 <button type="button" class="glass-circle-btn" id="detailBookmarkBtn" aria-label="Save title">
                   <svg
                     viewBox="0 0 24 24"
@@ -451,10 +488,12 @@
                   stroke-linejoin="round"
                   aria-hidden="true"
                 >
-                  <path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5" />
-                  <path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" />
+                  <rect x="4" y="4" width="7" height="7" rx="1.5" />
+                  <rect x="13" y="4" width="7" height="7" rx="1.5" />
+                  <rect x="4" y="13" width="7" height="7" rx="1.5" />
+                  <rect x="13" y="13" width="7" height="7" rx="1.5" />
                 </svg>
-                <span>Downloads</span>
+                <span>Library</span>
               </button>
             </nav>
             <div class="home-indicator" aria-hidden="true"></div>
@@ -482,6 +521,7 @@
 
               <div class="search-chips" id="searchCategoryChips" role="tablist" aria-label="Browse search catalog">
                 <button type="button" class="search-chip is-active" data-search-cat="all">Explore All</button>
+                <button type="button" class="search-chip" data-search-cat="christmas">Christmas 2026</button>
                 <button type="button" class="search-chip" data-search-cat="movie">Movies</button>
                 <button type="button" class="search-chip" data-search-cat="series">TV Series</button>
                 <button type="button" class="search-chip" data-search-cat="horror">Horror</button>
@@ -502,25 +542,168 @@
           </section>
 
           <!-- ================================================================
-               FULL-SCREEN DOWNLOADS PAGE VIEW (OPFS + BATCHED SERIES)
+               APPLE MUSIC-INSPIRED LIBRARY, DOWNLOADS & SETTINGS
                ================================================================ -->
-          <section class="tab-page downloads-page" id="downloadsPage" aria-hidden="true" aria-label="Offline downloads">
-            <div class="downloads-top">
-              <div class="downloads-title-row">
-                <h2 class="downloads-heading">Downloads</h2>
-                <span class="downloads-storage-label" id="downloadsStorageLabel">0 MB stored</span>
+          <section class="tab-page downloads-page" id="downloadsPage" aria-hidden="true" aria-label="Library and settings">
+            <div class="library-top">
+              <div class="library-header-row">
+                <h2 class="library-heading">Library</h2>
+                <div class="library-top-actions">
+                  <button type="button" class="lib-circle-btn" id="libRefreshBtn" aria-label="Refresh catalog cache">
+                    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18" cy="12" r="1.7"/>
+                    </svg>
+                  </button>
+                  <button type="button" class="lib-avatar-btn" id="libAvatarBtn" aria-label="Edit viewer identity">
+                    <img id="libAvatarImg" src="./public/assets/images/avatar-bw.png" alt="Viewer avatar" />
+                    <span class="avatar-invite-dot" id="libInviteDot" hidden></span>
+                  </button>
+                </div>
               </div>
-              <p class="downloads-sub">Stored offline in browser OPFS • Resumes cleanly across reloads</p>
+              <div class="library-sub-bar">
+                <span class="library-viewer-tag" id="libViewerNameLabel">You</span>
+                <span class="downloads-storage-label" id="downloadsStorageLabel">0 MB offline</span>
+              </div>
             </div>
 
-            <div class="tab-page-scroll" id="downloadsPageScroll">
-              <div class="downloads-list" id="downloadsList"></div>
-              <div class="saved-section-block" id="savedListBlock" hidden>
-                <h3 class="saved-sub-heading">Saved to My List</h3>
+            <div class="tab-page-scroll library-scroll" id="downloadsPageScroll">
+              <!-- Apple Music 3-column artwork grid -->
+              <div class="library-art-grid" id="libArtGrid"></div>
+
+              <!-- Crisp Hairline Apple Music Menu List -->
+              <div class="library-menu-list" id="libraryMenuList">
+                <button type="button" class="lib-menu-row" data-lib-panel="downloads">
+                  <span class="lib-menu-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>
+                  </span>
+                  <span class="lib-menu-label">Offline Downloads</span>
+                  <span class="lib-menu-val" id="libValDownloads">0 titles</span>
+                  <span class="lib-menu-chev">›</span>
+                </button>
+                <button type="button" class="lib-menu-row" data-lib-panel="saved">
+                  <span class="lib-menu-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+                  </span>
+                  <span class="lib-menu-label">Saved Videos</span>
+                  <span class="lib-menu-val" id="libValSaved">0</span>
+                  <span class="lib-menu-chev">›</span>
+                </button>
+                <button type="button" class="lib-menu-row" data-lib-panel="viewer">
+                  <span class="lib-menu-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5"/></svg>
+                  </span>
+                  <span class="lib-menu-label">Who’s Watching</span>
+                  <span class="lib-menu-val" id="libValViewer">You</span>
+                  <span class="lib-menu-chev">›</span>
+                </button>
+                <button type="button" class="lib-menu-row" data-lib-panel="icons">
+                  <span class="lib-menu-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+                  </span>
+                  <span class="lib-menu-label">App Icon Theme</span>
+                  <span class="lib-menu-val" id="libValIcon">Auto</span>
+                  <span class="lib-menu-chev">›</span>
+                </button>
+                <button type="button" class="lib-menu-row" data-lib-panel="wifi">
+                  <span class="lib-menu-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+                  </span>
+                  <span class="lib-menu-label">Wi-Fi Watch Party</span>
+                  <span class="lib-menu-val" id="libValWifi">Scan peers</span>
+                  <span class="lib-menu-chev">›</span>
+                </button>
+                <button type="button" class="lib-menu-row" data-lib-panel="system">
+                  <span class="lib-menu-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.82.99 1.48 1H21a2 2 0 1 1 0 4h-.09c-.66.01-1.22.4-1.51 1Z"/></svg>
+                  </span>
+                  <span class="lib-menu-label">Island, Cache &amp; Permissions</span>
+                  <span class="lib-menu-val" id="libValSystem">Ready</span>
+                  <span class="lib-menu-chev">›</span>
+                </button>
+              </div>
+
+              <!-- Collapsible Setting & Library Panels -->
+              <div class="lib-panel" id="libPanelDownloads">
+                <div class="lib-panel-title">Offline Downloads</div>
+                <div class="downloads-list" id="downloadsList"></div>
+              </div>
+
+              <div class="lib-panel saved-section-block" id="savedListBlock" hidden>
+                <div class="lib-panel-title">Saved to My List</div>
                 <div class="netflix-poster-grid" id="savedGrid"></div>
+              </div>
+
+              <div class="lib-panel" id="libPanelViewer" hidden>
+                <div class="lib-panel-title">Set Who’s Watching</div>
+                <p class="lib-panel-sub">Synced live to Levity DB &amp; shown to friends over Wi-Fi Watch Party</p>
+                <form class="lib-viewer-form" id="libViewerForm">
+                  <input type="text" class="lib-input" id="libViewerNameInput" maxlength="28" placeholder="Your display name" />
+                  <div class="lib-avatar-choices" id="libAvatarChoices">
+                    <button type="button" class="lib-av-opt" data-av="./public/assets/images/avatar-bw.png"><img src="./public/assets/images/avatar-bw.png" alt="" /></button>
+                    <button type="button" class="lib-av-opt" data-av="./public/assets/images/profile-hendrix.png"><img src="./public/assets/images/profile-hendrix.png" alt="" /></button>
+                    <button type="button" class="lib-av-opt" data-av="./public/assets/images/profile-laurie.png"><img src="./public/assets/images/profile-laurie.png" alt="" /></button>
+                    <button type="button" class="lib-av-opt" data-av="./public/assets/images/profile-stella.png"><img src="./public/assets/images/profile-stella.png" alt="" /></button>
+                    <button type="button" class="lib-av-opt" data-av="./public/assets/images/profile-hat.png"><img src="./public/assets/images/profile-hat.png" alt="" /></button>
+                  </div>
+                  <button type="submit" class="lib-primary-btn">Save Identity</button>
+                </form>
+              </div>
+
+              <div class="lib-panel" id="libPanelIcons" hidden>
+                <div class="lib-panel-title">App Icon Theme</div>
+                <p class="lib-panel-sub">Auto uses the snow-rooted red play icon during Christmas &amp; restores Default afterward</p>
+                <div class="icon-theme-cards" id="iconThemeCards">
+                  <button type="button" class="icon-theme-card" data-icon-theme="default">
+                    <img src="./public/assets/images/loona-icon-default.jpg" alt="Default Icon" />
+                    <span>Default</span>
+                  </button>
+                  <button type="button" class="icon-theme-card" data-icon-theme="grime">
+                    <img src="./public/assets/images/loona-icon-grime.jpg" alt="Grime Icon" />
+                    <span>Grime</span>
+                  </button>
+                  <button type="button" class="icon-theme-card" data-icon-theme="auto">
+                    <img src="./public/assets/images/loona-icon-christmas.jpg" alt="Auto Christmas Icon" />
+                    <span>Auto (Xmas)</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="lib-panel" id="libPanelWifi" hidden>
+                <div class="lib-panel-head-row">
+                  <span class="lib-panel-title">Wi-Fi Watch Party Peers</span>
+                  <button type="button" class="lib-chip-btn" id="libScanWifiBtn">Scan</button>
+                </div>
+                <p class="lib-panel-sub" id="libWifiStatusText">Connect devices to same Wi-Fi or Hotspot</p>
+                <div class="wp-peers-list" id="libWifiPeersList"></div>
+              </div>
+
+              <div class="lib-panel" id="libPanelSystem" hidden>
+                <div class="lib-panel-title">Dynamic Island, Cache &amp; Permissions</div>
+                <div class="lib-action-stack">
+                  <button type="button" class="lib-row-btn" id="btnPreviewIsland">Test Top Dynamic Island</button>
+                  <button type="button" class="lib-row-btn" id="btnReqPerms">Grant Overlay, Notifications &amp; Battery</button>
+                  <button type="button" class="lib-row-btn" id="btnClearCache">Clear Expired Catalog Cache</button>
+                </div>
               </div>
             </div>
           </section>
+
+          <!-- Compact Wi-Fi Watch Party Modal Sheet -->
+          <div class="wp-modal-backdrop" id="watchPartyModal" hidden>
+            <div class="wp-modal-sheet" role="dialog" aria-modal="true" aria-label="Watch Together on Wi-Fi">
+              <div class="wp-modal-head">
+                <div>
+                  <div class="wp-modal-title">Watch Together on Wi-Fi</div>
+                  <div class="wp-modal-sub" id="wpModalSub">Peers on your Wi-Fi with Loona installed</div>
+                </div>
+                <button type="button" class="wp-modal-close" id="wpModalCloseBtn" aria-label="Close">✕</button>
+              </div>
+              <div class="wp-modal-list" id="wpModalList"></div>
+              <div class="wp-modal-foot">
+                <button type="button" class="lib-primary-btn" id="wpBroadcastBtn">Invite All Nearby</button>
+              </div>
+            </div>
+          </div>
 
           <div class="toast-pill" id="toastPill" role="status" aria-live="polite"></div>
         </section>
@@ -534,6 +717,10 @@
     <script defer src="./js/indexeddb.js"></script>
     <script defer src="./js/opfs.js"></script>
     <script defer src="./js/loader.js"></script>
+    <script defer src="./js/mach-config.js"></script>
+    <script defer src="./js/liquid-hud.js"></script>
+    <script defer src="./js/wifi-sync.js"></script>
+    <script defer src="./js/island-controller.js"></script>
     <script defer src="./browse.js"></script>
     <script>
       if ('serviceWorker' in navigator) {

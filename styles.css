@@ -1157,3 +1157,12 @@ a {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
 }
+
+/* LOONA EDGE SAFE */
+@view-transition { navigation: auto; }
+.skip-icon-btn {
+  top: calc(var(--mach-safe-top, env(safe-area-inset-top, 0px)) + 4cqw);
+}
+.onboarding-content {
+  padding-bottom: max(5.5cqw, var(--mach-safe-bottom, env(safe-area-inset-bottom, 0px)));
+}

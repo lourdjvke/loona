@@ -673,3 +673,133 @@ body.is-player-fullscreen .phone-shell {
 }
 
 
+
+
+/* LOONA V2 PLAY STYLES */
+.cinema-topbar {
+  padding-top: calc(var(--mach-safe-top, env(safe-area-inset-top, 0px)) + 2.8cqw) !important;
+}
+.cinema-player.is-fullscreen .cinema-topbar {
+  padding-top: max(18px, var(--mach-safe-top, env(safe-area-inset-top, 0px))) !important;
+  padding-left: max(28px, env(safe-area-inset-left, 0px)) !important;
+  padding-right: max(28px, env(safe-area-inset-right, 0px)) !important;
+}
+.cinema-player.is-fullscreen .cinema-bottom {
+  padding-bottom: max(18px, var(--mach-safe-bottom, env(safe-area-inset-bottom, 0px))) !important;
+  padding-left: max(28px, env(safe-area-inset-left, 0px)) !important;
+  padding-right: max(28px, env(safe-area-inset-right, 0px)) !important;
+}
+
+.brightness-tint-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: #000000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 80ms linear;
+}
+
+.wifi-mini-btn--player {
+  height: 30px;
+  min-height: 30px;
+  min-width: 30px;
+  padding: 0 9px;
+}
+.wifi-mini-btn--player svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Liquid Physics Vertical Swipe HUD (Landscape Volume / Brightness) */
+.liquid-gesture-hud {
+  position: absolute;
+  top: 50%;
+  z-index: 32;
+  transform: translateY(-50%) scale(0.92);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.liquid-gesture-hud[data-side="left"] {
+  left: max(24px, env(safe-area-inset-left, 18px));
+}
+.liquid-gesture-hud[data-side="right"] {
+  right: max(24px, env(safe-area-inset-right, 18px));
+}
+.liquid-gesture-hud.is-visible {
+  opacity: 1;
+  transform: translateY(-50%) scale(1);
+}
+.lgh-pill {
+  position: relative;
+  width: 54px;
+  height: 174px;
+  border-radius: 27px;
+  padding: 10px 8px;
+  background: rgba(18, 19, 24, 0.62);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.28);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  transform-origin: center center;
+  will-change: transform;
+  overflow: hidden;
+}
+.lgh-lens-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle at 30% 15%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 60%);
+  pointer-events: none;
+}
+.lgh-track {
+  position: relative;
+  width: 12px;
+  flex: 1;
+  margin-bottom: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+}
+.lgh-fill {
+  width: 100%;
+  height: 50%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffffff 0%, #e50914 130%);
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.4);
+}
+.liquid-gesture-hud[data-kind="brightness"] .lgh-fill {
+  background: linear-gradient(180deg, #ffffff 0%, #fde047 130%);
+}
+.lgh-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  z-index: 2;
+}
+.lgh-icon {
+  width: 16px;
+  height: 16px;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.lgh-icon svg {
+  width: 16px;
+  height: 16px;
+}
+.lgh-pct {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}

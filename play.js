@@ -156,6 +156,20 @@
   var hideControlsTimer = null;
   var activeLoadedMetaHandler = null;
   var activeVideoErrorHandler = null;
+  var rawQs = new URLSearchParams(window.location.search || '');
+  var watchPartyParams = rawQs.get('watchParty') === '1'
+    ? {
+        role: rawQs.get('wpRole') || 'guest',
+        hostIp: rawQs.get('hostIp') || '',
+        hostPort: Number(rawQs.get('hostPort') || '47890'),
+        hostName: rawQs.get('hostName') || 'Friend',
+        mediaPort: Number(rawQs.get('mediaPort') || '0'),
+        mediaId: rawQs.get('mediaId') || '',
+        sessionId: rawQs.get('wpSession') || '',
+      }
+    : null;
+  var lastRemoteSyncAppliedAt = 0;
+
   var cachedDownloads =
     (currentItem._seasonDownloads && currentItem._seasonDownloads[currentSeason]) || [];
 
@@ -188,56 +202,81 @@
     if (playFitLabel) playFitLabel.textContent = mode.label;
   }
 
+  function isMachNativeApk() {
+    return Boolean(window.Mach && ((typeof window.Mach.isMachApk === 'function' && window.Mach.isMachApk()) || window.Mach.isNative));
+  }
+
+  function isVideoInLandscapeMode() {
+    return Boolean(playbackState.isFullscreen || window.innerWidth > window.innerHeight * 1.05);
+  }
+
   function updateFullscreenLayoutClass() {
     if (!cinemaPlayer) return;
     document.body.classList.toggle('is-player-fullscreen', playbackState.isFullscreen);
     cinemaPlayer.classList.toggle('is-fullscreen', playbackState.isFullscreen);
     var shouldRotateLandscape =
-      playbackState.isFullscreen && window.innerHeight > window.innerWidth;
+      playbackState.isFullscreen && window.innerHeight > window.innerWidth && !isMachNativeApk();
     cinemaPlayer.classList.toggle('is-landscape-rotated', shouldRotateLandscape);
 
     if (playFsEnterIcon) playFsEnterIcon.style.display = playbackState.isFullscreen ? 'none' : 'block';
     if (playFsExitIcon) playFsExitIcon.style.display = playbackState.isFullscreen ? 'block' : 'none';
   }
 
-  async function enterFullscreenLandscape() {
+  async function enterFullscreenLandscape(skipSyncBroadcast) {
     playbackState.isFullscreen = true;
     applyFitMode(playbackState.fitIndex);
     updateFullscreenLayoutClass();
     showControlsAndScheduleHide();
 
-    if (cinemaPlayer && cinemaPlayer.requestFullscreen) {
+    if (window.Mach && window.Mach.display && typeof window.Mach.display.enterFullscreen === 'function') {
       try {
-        await cinemaPlayer.requestFullscreen();
+        await window.Mach.display.enterFullscreen({
+          orientation: 'sensorLandscape',
+          drawUnderStatusBar: true,
+        });
       } catch (_) {}
+    } else if (cinemaPlayer && cinemaPlayer.requestFullscreen) {
+      try { await cinemaPlayer.requestFullscreen(); } catch (_) {}
     } else if (cinemaPlayer && cinemaPlayer.webkitRequestFullscreen) {
-      try {
-        cinemaPlayer.webkitRequestFullscreen();
-      } catch (_) {}
+      try { cinemaPlayer.webkitRequestFullscreen(); } catch (_) {}
     }
 
-    if (window.screen && window.screen.orientation && window.screen.orientation.lock) {
-      try {
-        await window.screen.orientation.lock('landscape');
-      } catch (_) {}
+    if (!isMachNativeApk() && window.screen && window.screen.orientation && window.screen.orientation.lock) {
+      try { await window.screen.orientation.lock('landscape'); } catch (_) {}
     }
     updateFullscreenLayoutClass();
+    if (!skipSyncBroadcast && typeof broadcastWatchSync === 'function') {
+      broadcastWatchSync({ event: 'orientation', isLandscape: true });
+    }
   }
 
-  async function exitFullscreenLandscape() {
+  async function exitFullscreenLandscape(skipSyncBroadcast) {
     playbackState.isFullscreen = false;
     updateFullscreenLayoutClass();
     showControlsAndScheduleHide();
 
-    if (document.fullscreenElement && document.exitFullscreen) {
+    if (window.Mach && window.Mach.display) {
       try {
-        await document.exitFullscreen();
+        if (typeof window.Mach.display.exitFullscreen === 'function') {
+          await window.Mach.display.exitFullscreen();
+        }
+        if (typeof window.Mach.display.setOrientation === 'function') {
+          await window.Mach.display.setOrientation('portrait');
+        }
+        if (typeof window.Mach.display.setDrawUnderStatusBar === 'function') {
+          await window.Mach.display.setDrawUnderStatusBar(true);
+        }
       } catch (_) {}
     }
+
+    if (document.fullscreenElement && document.exitFullscreen) {
+      try { await document.exitFullscreen(); } catch (_) {}
+    }
     if (window.screen && window.screen.orientation && window.screen.orientation.unlock) {
-      try {
-        window.screen.orientation.unlock();
-      } catch (_) {}
+      try { window.screen.orientation.unlock(); } catch (_) {}
+    }
+    if (!skipSyncBroadcast && typeof broadcastWatchSync === 'function') {
+      broadcastWatchSync({ event: 'orientation', isLandscape: false });
     }
   }
 
@@ -643,9 +682,19 @@
         resolvedSrc = opfsBlob;
         playbackState.activeBlobUrl = opfsBlob;
         showToast('Playing offline copy from OPFS');
+      } else if (watchPartyParams && watchPartyParams.hostIp && watchPartyParams.mediaPort && watchPartyParams.mediaId && (isOfflineNow || !remoteOrLocalUrl)) {
+        resolvedSrc = StreamFlix.WifiSync
+          ? StreamFlix.WifiSync.resolvePeerLanStreamUrl(watchPartyParams.hostIp, watchPartyParams.mediaPort, watchPartyParams.mediaId)
+          : '';
+        if (resolvedSrc) showToast('Streaming via Wi-Fi LAN from ' + (watchPartyParams.hostName || 'Host'));
       } else if (isOfflineNow && !isLocalPrecachedAsset) {
-        resolvedSrc = '';
-        showToast('Offline • Download this episode while online to watch');
+        if (watchPartyParams && watchPartyParams.hostIp && watchPartyParams.mediaPort && watchPartyParams.mediaId && StreamFlix.WifiSync) {
+          resolvedSrc = StreamFlix.WifiSync.resolvePeerLanStreamUrl(watchPartyParams.hostIp, watchPartyParams.mediaPort, watchPartyParams.mediaId);
+          showToast('Streaming via Wi-Fi LAN');
+        } else {
+          resolvedSrc = '';
+          showToast('Offline • Download this episode while online to watch');
+        }
       } else {
         resolvedSrc = remoteOrLocalUrl;
       }
@@ -1113,19 +1162,98 @@
   }
 
   // Touch and pointer gestures on the player:
+  // - Landscape ONLY: Vertical drag on LEFT = Native Brightness, RIGHT = Native Volume w/ Liquid Physics HUD
   // - Long press on video: plays at 2x speed as long as hand is held down
   // - Double tap on either side: skips 10s back (left) or 10s forward (right)
   // - Single tap: toggles/shows player controls
+  var brightnessTintOverlay = document.getElementById('brightnessTintOverlay');
+  var liquidHudCtrl = (StreamFlix.LiquidHud && cinemaPlayer)
+    ? StreamFlix.LiquidHud.createLiquidHudController(cinemaPlayer)
+    : null;
+  var currentVolumePct = 70;
+  var currentBrightnessPct = 75;
+  var swipeGesture = null;
+  var lastHardwareSyncMs = 0;
+
+  async function syncNativeHardwareBaseline() {
+    if (window.Mach && window.Mach.device) {
+      try {
+        if (typeof window.Mach.device.getVolume === 'function') {
+          var vRes = await window.Mach.device.getVolume();
+          if (vRes && typeof vRes.percent === 'number' && isFinite(vRes.percent)) {
+            currentVolumePct = Math.max(0, Math.min(100, Math.round(vRes.percent)));
+          }
+        }
+        if (typeof window.Mach.device.getBrightness === 'function') {
+          var bRes = await window.Mach.device.getBrightness();
+          if (bRes && typeof bRes.percent === 'number' && isFinite(bRes.percent) && bRes.percent >= 0) {
+            currentBrightnessPct = Math.max(5, Math.min(100, Math.round(bRes.percent)));
+          }
+        }
+      } catch (_) {}
+    } else if (playVideo) {
+      currentVolumePct = Math.round((playVideo.volume || 0.7) * 100);
+    }
+  }
+
+  function applyVolumePct(pct, fromRemote) {
+    var clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    currentVolumePct = clamped;
+    if (playVideo) {
+      try {
+        playVideo.muted = clamped === 0;
+        playVideo.volume = clamped / 100;
+      } catch (_) {}
+    }
+    if (window.Mach && window.Mach.device && typeof window.Mach.device.setVolume === 'function') {
+      try { window.Mach.device.setVolume({ percent: clamped }).catch(function () {}); } catch (_) {}
+    }
+    if (liquidHudCtrl && (isVideoInLandscapeMode() || fromRemote)) {
+      liquidHudCtrl.update('volume', clamped, !fromRemote);
+    }
+    if (!fromRemote && Date.now() - lastHardwareSyncMs > 120) {
+      lastHardwareSyncMs = Date.now();
+      if (typeof broadcastWatchSync === 'function') {
+        broadcastWatchSync({ event: 'hardware', volumePct: clamped });
+      }
+    }
+  }
+
+  function applyBrightnessPct(pct, fromRemote) {
+    var clamped = Math.max(5, Math.min(100, Math.round(pct)));
+    currentBrightnessPct = clamped;
+    if (window.Mach && window.Mach.device && typeof window.Mach.device.setBrightness === 'function') {
+      try { window.Mach.device.setBrightness({ percent: clamped }).catch(function () {}); } catch (_) {}
+    } else if (brightnessTintOverlay) {
+      // Visual dimmer fallback in non-APK preview
+      brightnessTintOverlay.style.opacity = String(Math.max(0, Math.min(0.72, (100 - clamped) / 130)));
+    }
+    if (liquidHudCtrl && (isVideoInLandscapeMode() || fromRemote)) {
+      liquidHudCtrl.update('brightness', clamped, !fromRemote);
+    }
+    if (!fromRemote && Date.now() - lastHardwareSyncMs > 120) {
+      lastHardwareSyncMs = Date.now();
+      if (typeof broadcastWatchSync === 'function') {
+        broadcastWatchSync({ event: 'hardware', brightnessPct: clamped });
+      }
+    }
+  }
+
   if (cinemaPlayer) {
     cinemaPlayer.addEventListener('pointerdown', function (e) {
       if (e.target.closest('button, input, a')) return;
       pointerMoved = false;
       pointerDownX = e.clientX;
       pointerDownY = e.clientY;
+      swipeGesture = null;
+
+      if (isVideoInLandscapeMode()) {
+        syncNativeHardwareBaseline();
+      }
 
       if (longPressTimer) window.clearTimeout(longPressTimer);
       longPressTimer = window.setTimeout(function () {
-        if (pointerMoved) return;
+        if (pointerMoved || swipeGesture) return;
         isLongPressActive = true;
         speedBeforeLongPress = (playVideo && playVideo.playbackRate) || playbackState.speed || 1;
         if (playVideo) playVideo.playbackRate = 2.0;
@@ -1134,19 +1262,60 @@
     });
 
     cinemaPlayer.addEventListener('pointermove', function (e) {
-      if (Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) > 14) {
+      var dx = e.clientX - pointerDownX;
+      var dy = e.clientY - pointerDownY;
+      if (Math.hypot(dx, dy) > 10) {
         pointerMoved = true;
         if (longPressTimer) {
           window.clearTimeout(longPressTimer);
           longPressTimer = null;
         }
       }
+
+      // Landscape-ONLY vertical swipe for Brightness (left) and Volume (right)
+      if (!isLongPressActive && isVideoInLandscapeMode()) {
+        if (!swipeGesture && Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx) * 1.15) {
+          var rect = cinemaPlayer.getBoundingClientRect();
+          var localX = pointerDownX - rect.left;
+          var side = localX >= rect.width * 0.5 ? 'volume' : 'brightness';
+          swipeGesture = {
+            side: side,
+            startY: pointerDownY,
+            startVal: side === 'volume' ? currentVolumePct : currentBrightnessPct,
+            spanPx: Math.max(130, rect.height * 0.62),
+          };
+        }
+        if (swipeGesture) {
+          var deltaPct = ((swipeGesture.startY - e.clientY) / swipeGesture.spanPx) * 100;
+          var nextVal = swipeGesture.startVal + deltaPct;
+          if (swipeGesture.side === 'volume') {
+            applyVolumePct(nextVal, false);
+          } else {
+            applyBrightnessPct(nextVal, false);
+          }
+          e.preventDefault();
+        }
+      }
     });
 
-    cinemaPlayer.addEventListener('pointerup', function (e) {
+    function finishPointerInteraction(e, isCancel) {
       if (longPressTimer) {
         window.clearTimeout(longPressTimer);
         longPressTimer = null;
+      }
+
+      if (swipeGesture) {
+        var finSide = swipeGesture.side;
+        swipeGesture = null;
+        if (liquidHudCtrl) liquidHudCtrl.release();
+        if (typeof broadcastWatchSync === 'function') {
+          broadcastWatchSync(
+            finSide === 'volume'
+              ? { event: 'hardware', volumePct: currentVolumePct }
+              : { event: 'hardware', brightnessPct: currentBrightnessPct }
+          );
+        }
+        return;
       }
 
       if (isLongPressActive) {
@@ -1156,7 +1325,7 @@
         return;
       }
 
-      if (pointerMoved) return;
+      if (isCancel || pointerMoved) return;
       if (e.target.closest('button, input, a')) {
         showControlsAndScheduleHide();
         return;
@@ -1166,7 +1335,6 @@
       var tapX = pointerDownX - rect.left;
       var now = Date.now();
 
-      // Double-Tap detection within 320ms and within 48px
       if (now - lastTapTime < 320 && Math.abs(pointerDownX - lastTapX) < 48) {
         if (singleTapTimer) {
           window.clearTimeout(singleTapTimer);
@@ -1181,7 +1349,6 @@
           seekSeconds(10);
           triggerDoubleTapAnimation('right');
         } else {
-          // Center tap toggles controls
           if (cinemaPlayer.classList.contains('is-controls-hidden')) {
             showControlsAndScheduleHide();
           } else {
@@ -1195,7 +1362,6 @@
       lastTapTime = now;
       lastTapX = pointerDownX;
 
-      // Single Tap delay to distinguish from double tap
       if (singleTapTimer) window.clearTimeout(singleTapTimer);
       singleTapTimer = window.setTimeout(function () {
         singleTapTimer = null;
@@ -1206,19 +1372,10 @@
           cinemaPlayer.classList.add('is-controls-hidden');
         }
       }, 260);
-    });
+    }
 
-    cinemaPlayer.addEventListener('pointercancel', function () {
-      if (longPressTimer) {
-        window.clearTimeout(longPressTimer);
-        longPressTimer = null;
-      }
-      if (isLongPressActive) {
-        isLongPressActive = false;
-        if (playVideo) playVideo.playbackRate = speedBeforeLongPress;
-        if (speedHudBadge) speedHudBadge.classList.remove('is-visible');
-      }
-    });
+    cinemaPlayer.addEventListener('pointerup', function (e) { finishPointerInteraction(e, false); });
+    cinemaPlayer.addEventListener('pointercancel', function (e) { finishPointerInteraction(e, true); });
   }
 
   if (playToggleBtn) {
@@ -1570,5 +1727,259 @@
     }
   }
 
+  function pushIslandPlaybackState(expanded) {
+    if (!StreamFlix.Island) return;
+    var spec = getActiveSpec();
+    var specs = buildSpecs(currentItem, cachedDownloads);
+    var curIdx = specs.indexOf(spec);
+    var nextList = curIdx >= 0 ? specs.slice(curIdx + 1, curIdx + 4) : specs.slice(1, 4);
+    var dur = isFinite(playbackState.durationSec) && playbackState.durationSec > 0 ? playbackState.durationSec : 0;
+    var el = dur > 0 ? (playbackState.percent / 100) * dur : 0;
+    StreamFlix.Island.showOrUpdateMediaIsland({
+      title: currentItem.cleanTitle || 'Loona',
+      subtitle: currentItem.mediaType === 'series' && spec ? spec.shortCode + ' · ' + spec.title : (currentItem.year || 'Now Playing'),
+      poster: currentItem.poster || './public/assets/images/loona-icon-christmas.jpg',
+      percent: playbackState.percent,
+      elapsedSec: el,
+      durationSec: dur,
+      isPlaying: playbackState.isPlaying,
+      route: window.location.pathname.split('/').pop() + (window.location.search || ''),
+      queue: nextList.map(function (n) {
+        return {
+          title: n.title,
+          sub: n.shortCode || n.quality || 'Up Next',
+          thumb: n.thumb || currentItem.poster,
+          epKey: n.epKey,
+          episodeIndex: n.episodeIndex,
+        };
+      }),
+    }, Boolean(expanded));
+  }
+
+  function broadcastWatchSync(extra) {
+    if (!StreamFlix.WifiSync) return;
+    var snap = StreamFlix.WifiSync.getSnapshot();
+    var isWatchActive = Boolean(watchPartyParams || snap.activeSession);
+    if (!isWatchActive) return;
+    if (Date.now() - lastRemoteSyncAppliedAt < 450) return;
+    var spec = getActiveSpec();
+    StreamFlix.WifiSync.broadcastPlaybackState(
+      Object.assign(
+        {
+          itemId: currentItem.id,
+          epKey: spec ? spec.epKey : currentEpKey,
+          season: currentSeason,
+          episodeIndex: currentEpIndex,
+          isPlaying: playbackState.isPlaying,
+          currentTimeSec: playVideo && isFinite(playVideo.currentTime) ? playVideo.currentTime : 0,
+          percent: playbackState.percent,
+          isLandscape: isVideoInLandscapeMode(),
+        },
+        extra || {}
+      )
+    );
+  }
+
+  function initPlayV2Controllers() {
+    if (StreamFlix.MachConfig) {
+      StreamFlix.MachConfig.bootstrapMachRuntime();
+      StreamFlix.MachConfig.updateForegroundMonitoringCopy(
+        'Loona · Watching',
+        currentItem.cleanTitle ? currentItem.cleanTitle + ' · Watch Sync Ready' : 'Christmas Watch Sync'
+      );
+    }
+
+    var playWifiBtn = document.getElementById('playWifiBtn');
+    var playWifiCount = document.getElementById('playWifiCount');
+    var playWifiModal = document.getElementById('playWifiModal');
+    var playWpCloseBtn = document.getElementById('playWpCloseBtn');
+    var playWpList = document.getElementById('playWpList');
+    var playWpBroadcastBtn = document.getElementById('playWpBroadcastBtn');
+
+    function renderPlayerPeersList(snap) {
+      var peers = (snap && snap.peers) || [];
+      if (playWifiBtn) playWifiBtn.classList.toggle('has-peers', peers.length > 0);
+      if (playWifiCount) {
+        playWifiCount.hidden = peers.length === 0;
+        playWifiCount.textContent = String(peers.length);
+      }
+      if (!playWpList) return;
+      playWpList.innerHTML = '';
+      if (peers.length === 0) {
+        playWpList.innerHTML = '<div class="sheet-empty" style="padding:3cqw 0;">No Loona peers detected on Wi-Fi yet</div>';
+        return;
+      }
+      peers.forEach(function (peer) {
+        var row = document.createElement('div');
+        row.className = 'wp-peer-row';
+        row.innerHTML =
+          '<div class="wp-peer-info">' +
+          '<img class="wp-peer-avatar" src="' + escapeHtml(peer.avatar || './public/assets/images/avatar-bw.png') + '" alt="" />' +
+          '<div>' +
+          '<div class="wp-peer-name">' + escapeHtml(peer.name) + '</div>' +
+          '<div class="wp-peer-meta">' + (peer.hasLoona ? 'Loona Installed' : 'Same Wi-Fi') + ' • ' + escapeHtml(peer.ip) + '</div>' +
+          '</div>' +
+          '</div>' +
+          '<button type="button" class="wp-invite-btn">Invite</button>';
+        var btn = row.querySelector('.wp-invite-btn');
+        btn.addEventListener('click', async function (e) {
+          if (StreamFlix.LiquidHud && StreamFlix.LiquidHud.triggerGatherRipple) {
+            var r = btn.getBoundingClientRect();
+            StreamFlix.LiquidHud.triggerGatherRipple({ x: e.clientX || (r.left + r.width / 2), y: e.clientY || (r.top + r.height / 2) }, { keep: btn, span: 360 });
+          }
+          btn.textContent = 'Sent ✓';
+          var spec = getActiveSpec();
+          await StreamFlix.WifiSync.sendWatchInvite(peer, {
+            item: currentItem,
+            season: currentSeason,
+            epSpec: spec,
+            streamUrl: playbackState.activeStreamUrl || (spec && spec.streamUrl) || '',
+            currentTimeSec: playVideo ? playVideo.currentTime : 0,
+            percent: playbackState.percent,
+            isPlaying: playbackState.isPlaying,
+            isLandscape: isVideoInLandscapeMode(),
+            volumePct: currentVolumePct,
+            brightnessPct: currentBrightnessPct,
+          });
+          showToast('Watch Together invite sent to ' + peer.name);
+        });
+        playWpList.appendChild(row);
+      });
+    }
+
+    if (StreamFlix.WifiSync) {
+      StreamFlix.WifiSync.subscribe(renderPlayerPeersList);
+      StreamFlix.WifiSync.init();
+
+      StreamFlix.WifiSync.onSyncState(function (msg) {
+        if (!msg) return;
+        lastRemoteSyncAppliedAt = Date.now();
+        if (typeof msg.isLandscape === 'boolean') {
+          if (msg.isLandscape && !playbackState.isFullscreen) {
+            enterFullscreenLandscape(true);
+          } else if (!msg.isLandscape && playbackState.isFullscreen) {
+            exitFullscreenLandscape(true);
+          }
+        }
+        if (typeof msg.volumePct === 'number') {
+          applyVolumePct(msg.volumePct, true);
+        }
+        if (typeof msg.brightnessPct === 'number') {
+          applyBrightnessPct(msg.brightnessPct, true);
+        }
+        if (playVideo && isFinite(playVideo.duration) && typeof msg.currentTimeSec === 'number') {
+          if (Math.abs((playVideo.currentTime || 0) - msg.currentTimeSec) > 1.8) {
+            playVideo.currentTime = msg.currentTimeSec;
+            playbackState.percent = clampPercent((msg.currentTimeSec / playVideo.duration) * 100);
+          }
+        }
+        if (typeof msg.isPlaying === 'boolean' && msg.isPlaying !== playbackState.isPlaying) {
+          playbackState.isPlaying = msg.isPlaying;
+          if (playVideo) {
+            if (msg.isPlaying) playVideo.play().catch(function () {});
+            else playVideo.pause();
+          }
+          renderTimelineUI();
+        }
+      });
+    }
+
+    if (playWifiBtn && playWifiModal) {
+      playWifiBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        playWifiModal.hidden = false;
+        if (StreamFlix.WifiSync) StreamFlix.WifiSync.refreshPeers();
+      });
+    }
+    if (playWpCloseBtn && playWifiModal) {
+      playWpCloseBtn.addEventListener('click', function () {
+        playWifiModal.hidden = true;
+      });
+    }
+    if (playWifiModal) {
+      playWifiModal.addEventListener('click', function (e) {
+        if (e.target === playWifiModal) playWifiModal.hidden = true;
+      });
+    }
+    if (playWpBroadcastBtn) {
+      playWpBroadcastBtn.addEventListener('click', async function (e) {
+        if (StreamFlix.LiquidHud && StreamFlix.LiquidHud.triggerGatherRipple) {
+          var r = playWpBroadcastBtn.getBoundingClientRect();
+          StreamFlix.LiquidHud.triggerGatherRipple({ x: e.clientX || (r.left + r.width / 2), y: e.clientY || (r.top + r.height / 2) }, { keep: playWpBroadcastBtn, span: 400 });
+        }
+        var spec = getActiveSpec();
+        await StreamFlix.WifiSync.sendWatchInvite(null, {
+          item: currentItem,
+          season: currentSeason,
+          epSpec: spec,
+          streamUrl: playbackState.activeStreamUrl || (spec && spec.streamUrl) || '',
+          currentTimeSec: playVideo ? playVideo.currentTime : 0,
+          percent: playbackState.percent,
+          isPlaying: playbackState.isPlaying,
+          isLandscape: isVideoInLandscapeMode(),
+          volumePct: currentVolumePct,
+          brightnessPct: currentBrightnessPct,
+        });
+        showToast('Sent Watch Invite to nearby Loona peers');
+      });
+    }
+
+    if (playVideo) {
+      playVideo.addEventListener('play', function () {
+        broadcastWatchSync({ event: 'play', isPlaying: true });
+        pushIslandPlaybackState(false);
+      });
+      playVideo.addEventListener('pause', function () {
+        broadcastWatchSync({ event: 'pause', isPlaying: false });
+        pushIslandPlaybackState(false);
+      });
+      playVideo.addEventListener('seeked', function () {
+        broadcastWatchSync({ event: 'seek' });
+      });
+    }
+
+    if (StreamFlix.Island) {
+      StreamFlix.Island.onCommand(function (cmd) {
+        if (!cmd || !cmd.type) return;
+        if (cmd.type === 'togglePlay') {
+          if (playToggleBtn) playToggleBtn.click();
+          pushIslandPlaybackState(true);
+        } else if (cmd.type === 'nextTrack' || cmd.type === 'prevTrack') {
+          var specs = buildSpecs(currentItem, cachedDownloads);
+          var cur = getActiveSpec();
+          var idx = specs.indexOf(cur);
+          var nextIdx = cmd.type === 'nextTrack' ? Math.min(specs.length - 1, idx + 1) : Math.max(0, idx - 1);
+          if (specs[nextIdx] && nextIdx !== idx) {
+            currentEpisodeSwitch(specs[nextIdx]);
+            pushIslandPlaybackState(true);
+          }
+        } else if (cmd.type === 'playQueueItem' && cmd.epKey) {
+          var specs2 = buildSpecs(currentItem, cachedDownloads);
+          var target = specs2.find(function (s) { return s.epKey === cmd.epKey; });
+          if (target) {
+            currentEpisodeSwitch(target);
+            pushIslandPlaybackState(true);
+          }
+        }
+      });
+
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden && playbackState.isPlaying) {
+          pushIslandPlaybackState(true);
+        }
+      });
+    }
+
+    // Physical phone rotation -> triggers native Mach APK sensorLandscape & fullscreen automatically
+    window.addEventListener('orientationchange', function () {
+      window.setTimeout(function () {
+        if (window.innerWidth > window.innerHeight * 1.1 && !playbackState.isFullscreen) {
+          enterFullscreenLandscape(false);
+        }
+      }, 160);
+    });
+  }
+
+  initPlayV2Controllers();
   initWatchPage();
 })();

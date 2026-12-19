@@ -1,45 +1,109 @@
 /**
- * Pure Vanilla JS Helper: Direct Client-Side Static API Resolver
- * Strictly follows https://movies-worker.codalchemy.workers.dev/ documentation:
- * queries source=all across ThenKiri (1), TheNetNaija (2), SeriezLoaded (3), MiraculousTO (4),
- * discovers all seasons of a series, and probes file byte sizes when CORS permits.
+ * Pure Vanilla JS Helper: Direct Client-Side Static API Resolver with Persistent TTL Caching,
+ * Christmas 2026 Movie & Animation Aggregator, Multi-Season Discovery & Probe
  */
 (function (root) {
   'use strict';
-
   var StreamFlix = (root.StreamFlix = root.StreamFlix || {});
   var API_BASE = 'https://movies-worker.codalchemy.workers.dev';
+  var PERSISTENT_CACHE_PREFIX = 'loona_api_cache_v3_';
+  var CACHE_INDEX_KEY = 'loona_api_cache_index_v3';
+
+  var TTL_FEED_MS = 30 * 60 * 1000;        // 30 minutes
+  var TTL_HOLIDAY_MS = 45 * 60 * 1000;     // 45 minutes
+  var TTL_SPOTLIGHT_MS = 45 * 60 * 1000;   // 45 minutes
+  var TTL_SEARCH_MS = 20 * 60 * 1000;      // 20 minutes
+  var TTL_DETAIL_MS = 60 * 60 * 1000;      // 60 minutes
 
   var feedCache = new Map();
   var searchCache = new Map();
   var detailCache = new Map();
-  var probedSizes = new Map(); // url -> number (bytes) or 0
+  var probedSizes = new Map();
   var itemRegistry = new Map();
 
-  function readSessionCache(key) {
+  function readPersistentCache(key) {
     try {
-      if (!root.sessionStorage) return null;
-      var raw = root.sessionStorage.getItem(key);
+      if (!root.localStorage) return null;
+      var raw = root.localStorage.getItem(PERSISTENT_CACHE_PREFIX + key);
       if (!raw) return null;
       var parsed = JSON.parse(raw);
-      if (parsed && parsed.ts && Date.now() - parsed.ts < 15 * 60 * 1000) {
-        return parsed.data;
-      }
+      if (!parsed || !parsed.data) return null;
+      var now = Date.now();
+      var expiresAt = parsed.expiresAt || (parsed.ts ? parsed.ts + TTL_FEED_MS : 0);
+      return {
+        data: parsed.data,
+        ts: parsed.ts || 0,
+        expiresAt: expiresAt,
+        isFresh: expiresAt > now,
+      };
     } catch (_) {}
     return null;
   }
 
-  function writeSessionCache(key, data) {
+  function writePersistentCache(key, data, ttlMs) {
     try {
-      if (root.sessionStorage) {
-        root.sessionStorage.setItem(key, JSON.stringify({ts: Date.now(), data: data}));
+      if (!root.localStorage) return;
+      var now = Date.now();
+      var fullKey = PERSISTENT_CACHE_PREFIX + key;
+      root.localStorage.setItem(
+        fullKey,
+        JSON.stringify({ ts: now, expiresAt: now + (ttlMs || TTL_FEED_MS), data: data })
+      );
+      var idx = [];
+      try {
+        idx = JSON.parse(root.localStorage.getItem(CACHE_INDEX_KEY) || '[]') || [];
+      } catch (_) {
+        idx = [];
       }
+      idx = idx.filter(function (k) { return k !== key; });
+      idx.unshift(key);
+      if (idx.length > 48) {
+        idx.slice(48).forEach(function (evictKey) {
+          try { root.localStorage.removeItem(PERSISTENT_CACHE_PREFIX + evictKey); } catch (_) {}
+        });
+        idx = idx.slice(0, 48);
+      }
+      root.localStorage.setItem(CACHE_INDEX_KEY, JSON.stringify(idx));
     } catch (_) {}
+  }
+
+  function clearCatalogCache() {
+    try {
+      feedCache.clear();
+      searchCache.clear();
+      detailCache.clear();
+      if (!root.localStorage) return 0;
+      var removed = 0;
+      Object.keys(root.localStorage).forEach(function (k) {
+        if (k.indexOf(PERSISTENT_CACHE_PREFIX) === 0 || k === CACHE_INDEX_KEY) {
+          root.localStorage.removeItem(k);
+          removed++;
+        }
+      });
+      return removed;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  function getCacheStats() {
+    try {
+      var idx = JSON.parse((root.localStorage && root.localStorage.getItem(CACHE_INDEX_KEY)) || '[]') || [];
+      var freshCount = 0;
+      idx.forEach(function (k) {
+        var hit = readPersistentCache(k);
+        if (hit && hit.isFresh) freshCount++;
+      });
+      return { totalEntries: idx.length, freshEntries: freshCount };
+    } catch (_) {
+      return { totalEntries: 0, freshEntries: 0 };
+    }
   }
 
   function toProxiedStreamUrl(rawUrl) {
     if (!rawUrl || typeof rawUrl !== 'string') return '';
     if (rawUrl.indexOf('/api/stream?url=') !== -1) return rawUrl;
+    if (rawUrl.indexOf('/__mach_') !== -1 || rawUrl.indexOf('blob:') === 0) return rawUrl;
     if (rawUrl.startsWith('./') || (rawUrl.startsWith('/') && !rawUrl.startsWith('/api'))) {
       return rawUrl;
     }
@@ -48,12 +112,6 @@
       targetUrl = API_BASE + rawUrl;
     }
     return API_BASE + '/api/stream?url=' + encodeURIComponent(targetUrl);
-  }
-
-  function isUsableStreamUrl(url) {
-    if (!url || typeof url !== 'string') return false;
-    if (/\/feed\/?$/i.test(url)) return false;
-    return /\.(mp4|mkv|webm|m3u8)(\?|$)/i.test(url) || url.indexOf('/d/') !== -1 || url.indexOf('filestash.store') !== -1 || url.indexOf('/api/stream') !== -1;
   }
 
   function sortDownloadsQuality(list) {
@@ -78,47 +136,34 @@
     var qCompact = qNorm.replace(/\s+/g, '');
     var titleLow = String(item.cleanTitle || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
     var titleCompact = titleLow.replace(/\s+/g, '');
-
     if (titleCompact === qCompact) return 100;
     if (titleCompact.indexOf(qCompact) === 0) return 90;
     if (titleCompact.indexOf(qCompact) !== -1) return 80;
-
-    var tokens = qNorm.split(' ').filter(function (t) {
-      return t.length >= 2;
-    });
+    var tokens = qNorm.split(' ').filter(function (t) { return t.length >= 2; });
     if (tokens.length > 0) {
-      var hits = tokens.filter(function (tok) {
-        return titleLow.indexOf(tok) !== -1;
-      }).length;
+      var hits = tokens.filter(function (tok) { return titleLow.indexOf(tok) !== -1; }).length;
       if (hits === tokens.length) return 70;
       if (hits > 0) return 30 + hits * 10;
     }
     return 0;
   }
 
-  async function fetchFeed(categorySlug) {
-    if (feedCache.has(categorySlug)) {
-      return feedCache.get(categorySlug);
-    }
-
-    var Normalizer = StreamFlix.Normalizer;
+  function hydrateItems(list) {
     var Storage = StreamFlix.Storage;
-    var sessionKey = 'sf_feed_v2_' + categorySlug;
-    var sessionHit = readSessionCache(sessionKey);
-    if (Array.isArray(sessionHit) && sessionHit.length > 0) {
-      sessionHit.forEach(function (it) {
+    (list || []).forEach(function (it) {
+      if (it && it.id) {
         itemRegistry.set(it.id, it);
         if (Storage) Storage.cacheTitleSnapshot(it);
-      });
-      feedCache.set(categorySlug, sessionHit);
-      return sessionHit;
-    }
+      }
+    });
+  }
 
+  async function fetchFeedFresh(categorySlug) {
+    var Normalizer = StreamFlix.Normalizer;
     var endpoint =
       categorySlug === 'latest'
         ? API_BASE + '/api/feed/latest?source=all'
         : API_BASE + '/api/feed/category/' + encodeURIComponent(categorySlug) + '?source=all';
-
     var res = await fetch(endpoint);
     if (!res.ok) throw new Error('HTTP ' + res.status);
     var data = await res.json();
@@ -128,12 +173,29 @@
         return Normalizer.normalizeMediaItem(r, categorySlug);
       })
     );
-    normalized.forEach(function (it) {
-      itemRegistry.set(it.id, it);
-    });
+    hydrateItems(normalized);
     feedCache.set(categorySlug, normalized);
-    writeSessionCache(sessionKey, normalized);
+    writePersistentCache('feed_' + categorySlug, normalized, TTL_FEED_MS);
     return normalized;
+  }
+
+  async function fetchFeed(categorySlug, opts) {
+    var force = opts && opts.force;
+    if (!force && feedCache.has(categorySlug)) {
+      return feedCache.get(categorySlug);
+    }
+    var hit = !force ? readPersistentCache('feed_' + categorySlug) : null;
+    if (hit && Array.isArray(hit.data) && hit.data.length > 0) {
+      hydrateItems(hit.data);
+      feedCache.set(categorySlug, hit.data);
+      if (hit.isFresh || (root.navigator && root.navigator.onLine === false)) {
+        return hit.data;
+      }
+      // Stale-while-revalidate: refresh quietly in background
+      fetchFeedFresh(categorySlug).catch(function () {});
+      return hit.data;
+    }
+    return fetchFeedFresh(categorySlug);
   }
 
   async function searchCatalog(query) {
@@ -143,29 +205,30 @@
     if (searchCache.has(cacheKey)) {
       return searchCache.get(cacheKey);
     }
+    var diskHit = readPersistentCache('search_' + cacheKey.replace(/[^a-z0-9]+/g, '_'));
+    if (diskHit && Array.isArray(diskHit.data) && (diskHit.isFresh || (root.navigator && root.navigator.onLine === false))) {
+      hydrateItems(diskHit.data);
+      searchCache.set(cacheKey, diskHit.data);
+      return diskHit.data;
+    }
 
     var Normalizer = StreamFlix.Normalizer;
-    var Storage = StreamFlix.Storage;
     var res = await fetch(
       API_BASE + '/api/search?query=' + encodeURIComponent(q) + '&source=all'
     );
     if (!res.ok) throw new Error('HTTP ' + res.status);
     var data = await res.json();
     var rawList = Array.isArray(data.results) ? data.results : [];
-
-    // Normalize each item. In search, keep distinct seasons so S01, S02, S03 all appear!
     var normalizedList = rawList.map(function (r) {
       return Normalizer.normalizeMediaItem(r, 'search');
     });
 
-    // Cross-link available seasons across matches with the same base cleanTitle
     var seriesGroups = new Map();
     normalizedList.forEach(function (it) {
       var baseKey = it.cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '');
       if (!seriesGroups.has(baseKey)) seriesGroups.set(baseKey, []);
       seriesGroups.get(baseKey).push(it);
     });
-
     seriesGroups.forEach(function (group) {
       if (group.length > 1) {
         var allSeasons = new Set();
@@ -184,20 +247,15 @@
             });
           }
         });
-        var sortedS = Array.from(allSeasons).sort(function (a, b) {
-          return a - b;
-        });
+        var sortedS = Array.from(allSeasons).sort(function (a, b) { return a - b; });
         group.forEach(function (member) {
           member.availableSeasons = sortedS;
           member.seasonUrls = Object.assign({}, member.seasonUrls, allSeasonUrls);
-          if (sortedS.length > 1) {
-            member.seasonsLabel = sortedS.length + ' Seasons';
-          }
+          if (sortedS.length > 1) member.seasonsLabel = sortedS.length + ' Seasons';
         });
       }
     });
 
-    // Deduplicate only exact identical items (same title, same season, same source)
     var seen = new Set();
     var results = [];
     normalizedList.forEach(function (it) {
@@ -207,31 +265,97 @@
         results.push(it);
       }
     });
-
-    // Rank direct matches across all sources at top while keeping all API results
     results.sort(function (a, b) {
       return scoreSearchRelevance(b, q) - scoreSearchRelevance(a, q);
     });
-
-    results.forEach(function (it) {
-      itemRegistry.set(it.id, it);
-      if (Storage) Storage.cacheTitleSnapshot(it);
-    });
+    hydrateItems(results);
     searchCache.set(cacheKey, results);
+    writePersistentCache('search_' + cacheKey.replace(/[^a-z0-9]+/g, '_'), results, TTL_SEARCH_MS);
     return results;
   }
 
-  async function fetchHeroSpotlightByQueries(titles) {
-    var sessionKey = 'sf_hero_spotlight_v3';
-    var cached = readSessionCache(sessionKey);
-    if (Array.isArray(cached) && cached.length >= 4) {
-      cached.forEach(function (it) {
-        itemRegistry.set(it.id, it);
-        if (StreamFlix.Storage) StreamFlix.Storage.cacheTitleSnapshot(it);
-      });
-      return cached;
+  /**
+   * Curated Christmas 2026 Slider Aggregator:
+   * Pulls live API feeds ('christmas', 'christmas-movies') + targeted 2026 Christmas & Animation queries,
+   * prioritizing 2026 releases and animated holiday classics.
+   */
+  async function fetchChristmas2026(opts) {
+    var force = opts && opts.force;
+    var cacheKey = 'christmas_2026_curated';
+    var hit = !force ? readPersistentCache(cacheKey) : null;
+    if (hit && Array.isArray(hit.data) && hit.data.length > 0 && (hit.isFresh || (root.navigator && root.navigator.onLine === false))) {
+      hydrateItems(hit.data);
+      return hit.data;
     }
 
+    var Normalizer = StreamFlix.Normalizer;
+    var queries = [
+      'christmas 2026',
+      'christmas',
+      'grinch',
+      'klaus',
+      'santa',
+    ];
+    var settled = await Promise.allSettled([
+      fetchFeed('christmas').catch(function () { return []; }),
+      fetchFeed('christmas-movies').catch(function () { return []; }),
+      fetchFeed('animation').catch(function () { return []; }),
+      searchCatalog(queries[0]).catch(function () { return []; }),
+      searchCatalog(queries[1]).catch(function () { return []; }),
+      searchCatalog(queries[2]).catch(function () { return []; }),
+      searchCatalog(queries[3]).catch(function () { return []; }),
+    ]);
+
+    var pool = [];
+    for (var i = 0; i < settled.length; i++) {
+      if (settled[i].status !== 'fulfilled' || !Array.isArray(settled[i].value)) continue;
+      if (i === 2) {
+        // Only holiday/winter items from general animation feed
+        settled[i].value.forEach(function (it) {
+          var t = String(it.cleanTitle || '').toLowerCase();
+          if (/christmas|santa|grinch|klaus|snow|holiday|winter|elf|reindeer|scrooge/i.test(t)) {
+            pool.push(it);
+          }
+        });
+      } else {
+        settled[i].value.forEach(function (it) {
+          var t = String(it.cleanTitle || '').toLowerCase();
+          // Exclude unrelated results that leaked from loose search matches
+          if (i >= 5 && !/christmas|santa|grinch|klaus|holiday|winter|scrooge|snow|nutcracker/i.test(t)) return;
+          pool.push(it);
+        });
+      }
+    }
+
+    var deduped = Normalizer.deduplicateItems(pool);
+    deduped.sort(function (a, b) {
+      var aTitle = String(a.cleanTitle || '').toLowerCase();
+      var bTitle = String(b.cleanTitle || '').toLowerCase();
+      var aScore = (Number(a.year) === 2026 ? 200 : Number(a.year) === 2025 ? 100 : 0) +
+        (/christmas|santa|grinch|klaus|wimpy kid/i.test(aTitle) ? 50 : 0) +
+        (/animation|animated|wimpy|grinch|klaus|polar/i.test(aTitle + ' ' + (a.genres || []).join(' ')) ? 25 : 0);
+      var bScore = (Number(b.year) === 2026 ? 200 : Number(b.year) === 2025 ? 100 : 0) +
+        (/christmas|santa|grinch|klaus|wimpy kid/i.test(bTitle) ? 50 : 0) +
+        (/animation|animated|wimpy|grinch|klaus|polar/i.test(bTitle + ' ' + (b.genres || []).join(' ')) ? 25 : 0);
+      return bScore - aScore || (Number(b.year) || 0) - (Number(a.year) || 0);
+    });
+
+    if (deduped.length > 0) {
+      hydrateItems(deduped);
+      writePersistentCache(cacheKey, deduped, TTL_HOLIDAY_MS);
+    } else if (hit && Array.isArray(hit.data)) {
+      return hit.data;
+    }
+    return deduped;
+  }
+
+  async function fetchHeroSpotlightByQueries(titles) {
+    var cacheKey = 'hero_spotlight_v4';
+    var cached = readPersistentCache(cacheKey);
+    if (cached && Array.isArray(cached.data) && cached.data.length >= 4 && (cached.isFresh || (root.navigator && root.navigator.onLine === false))) {
+      hydrateItems(cached.data);
+      return cached.data;
+    }
     var Normalizer = StreamFlix.Normalizer;
     var resolved = await Promise.all(
       titles.map(async function (q) {
@@ -243,7 +367,6 @@
           var data = await res.json();
           var rows = Array.isArray(data.results) ? data.results : [];
           if (rows.length === 0) return null;
-
           var normalized = Normalizer.deduplicateItems(
             rows.map(function (r) {
               return Normalizer.normalizeMediaItem(r, 'spotlight');
@@ -252,34 +375,28 @@
           normalized.sort(function (a, b) {
             return scoreSearchRelevance(b, q) - scoreSearchRelevance(a, q);
           });
-
           var best = normalized[0];
           if (!best) return null;
-          itemRegistry.set(best.id, best);
-          if (StreamFlix.Storage) StreamFlix.Storage.cacheTitleSnapshot(best);
+          hydrateItems([best]);
           return best;
         } catch (_) {
           return null;
         }
       })
     );
-
     var cleanList = resolved.filter(Boolean);
     if (cleanList.length > 0) {
-      writeSessionCache(sessionKey, cleanList);
+      writePersistentCache(cacheKey, cleanList, TTL_SPOTLIGHT_MS);
+    } else if (cached && Array.isArray(cached.data)) {
+      return cached.data;
     }
     return cleanList;
   }
 
-  /**
-   * Ensures any series (even one opened from Latest carousel or direct URL) discovers
-   * ALL its available seasons across all API sources (S1, S2, S3, etc.).
-   */
   async function discoverSeriesSeasons(item) {
     if (!item || !item.cleanTitle || item.seasons) return item;
     if (item._seasonsDiscovered) return item;
     item._seasonsDiscovered = true;
-
     try {
       var Normalizer = StreamFlix.Normalizer;
       var matches = await searchCatalog(item.cleanTitle);
@@ -303,16 +420,19 @@
     if (detailCache.has(cacheKey)) {
       return detailCache.get(cacheKey);
     }
+    var diskDet = readPersistentCache('det_' + cacheKey.replace(/[^a-z0-9]+/gi, '_'));
+    if (diskDet && diskDet.data && (diskDet.isFresh || (root.navigator && root.navigator.onLine === false))) {
+      detailCache.set(cacheKey, diskDet.data);
+      return diskDet.data;
+    }
 
     var seasonEntries =
       item.seasonUrls && Array.isArray(item.seasonUrls[sNum]) ? item.seasonUrls[sNum] : [];
     var urlsToTry = seasonEntries
-      .map(function (e) {
-        return {url: e.url, source: e.source};
-      })
+      .map(function (e) { return { url: e.url, source: e.source }; })
       .concat(
         item.url && (!seasonEntries.length || seasonEntries[0].url !== item.url)
-          ? [{url: item.url, source: item.source}]
+          ? [{ url: item.url, source: item.source }]
           : []
       )
       .concat(
@@ -321,7 +441,6 @@
         })
       );
 
-    // Deduplicate candidate URLs preserving order
     var seenUrl = new Set();
     urlsToTry = urlsToTry.filter(function (c) {
       if (!c || !c.url || seenUrl.has(c.url)) return false;
@@ -337,14 +456,11 @@
         if (!res.ok) continue;
         var det = await res.json();
         if (!det || /Page not found/i.test(det.title || '')) continue;
-
         var cleanSyn = !Normalizer.isGarbageSynopsis(det.synopsis)
           ? Normalizer.decodeEntities(det.synopsis)
           : null;
         var validDls = sortDownloadsQuality(det.downloads || []);
-        var rawDls =
-          validDls.length > 0 ? validDls : Array.isArray(det.downloads) ? det.downloads : [];
-
+        var rawDls = validDls.length > 0 ? validDls : Array.isArray(det.downloads) ? det.downloads : [];
         if (!bestDetail) {
           bestDetail = {
             synopsis: cleanSyn,
@@ -355,9 +471,7 @@
           };
         } else {
           if (!bestDetail.synopsis && cleanSyn) bestDetail.synopsis = cleanSyn;
-          if (bestDetail.downloads.length === 0 && rawDls.length > 0) {
-            bestDetail.downloads = rawDls;
-          }
+          if (bestDetail.downloads.length === 0 && rawDls.length > 0) bestDetail.downloads = rawDls;
         }
         if (bestDetail.synopsis && bestDetail.downloads.length > 0) break;
       } catch (_) {}
@@ -365,6 +479,7 @@
 
     if (bestDetail) {
       detailCache.set(cacheKey, bestDetail);
+      writePersistentCache('det_' + cacheKey.replace(/[^a-z0-9]+/gi, '_'), bestDetail, TTL_DETAIL_MS);
     }
     return bestDetail;
   }
@@ -381,14 +496,10 @@
   async function probeDownloadSize(url) {
     if (!url || !/^https?:\/\//i.test(url)) return 0;
     if (probedSizes.has(url)) return probedSizes.get(url);
-
     var ctrl = new AbortController();
-    var timer = root.setTimeout(function () {
-      ctrl.abort();
-    }, 3500);
-
+    var timer = root.setTimeout(function () { ctrl.abort(); }, 3500);
     try {
-      var res = await fetch(url, {method: 'HEAD', signal: ctrl.signal});
+      var res = await fetch(url, { method: 'HEAD', signal: ctrl.signal });
       root.clearTimeout(timer);
       if (res.ok) {
         var cl = Number(res.headers.get('content-length') || '0');
@@ -413,6 +524,7 @@
     feedCache: feedCache,
     itemRegistry: itemRegistry,
     fetchFeed: fetchFeed,
+    fetchChristmas2026: fetchChristmas2026,
     searchCatalog: searchCatalog,
     fetchHeroSpotlightByQueries: fetchHeroSpotlightByQueries,
     discoverSeriesSeasons: discoverSeriesSeasons,
@@ -421,5 +533,7 @@
     toProxiedStreamUrl: toProxiedStreamUrl,
     probeDownloadSize: probeDownloadSize,
     getProbedSize: getProbedSize,
+    getCacheStats: getCacheStats,
+    clearCatalogCache: clearCatalogCache,
   };
 })(window);

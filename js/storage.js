@@ -1,290 +1,322 @@
 /**
- * Pure Vanilla JS Helper: Client-Side Persistent Storage & Watch Recovery
- * Stores profiles, per-profile watch percentages, per-episode resume positions,
- * saved lists, and viewed title snapshots in localStorage with safe fallbacks.
+ * Pure Vanilla JS Helper: Viewer Identity, Levity DB Sync, Per-User Watch History,
+ * Saved List & Title Snapshots
  */
 (function (root) {
   'use strict';
-
   var StreamFlix = (root.StreamFlix = root.StreamFlix || {});
 
-  var STORAGE_PROFILES = 'streamflix_profiles_v1';
-  var STORAGE_ACTIVE_PROFILE = 'streamflix_active_profile_v1';
-  var STORAGE_TITLE_CACHE = 'streamflix_title_cache_v1';
-  var WATCH_PREFIX = 'streamflix_watch_progress_v1:';
-  var SAVED_PREFIX = 'streamflix_saved_v1:';
+  var ACTIVE_PROFILE_KEY = 'sf_active_profile';
+  var VIEWER_PROFILE_KEY = 'loona_viewer_profile_v2';
+  var SAVED_MAP_PREFIX = 'sf_saved_set_';
+  var WATCH_MAP_PREFIX = 'sf_watch_map_';
+  var SNAPSHOT_MAP_KEY = 'sf_title_snapshots_v2';
 
-  var DEFAULT_PROFILES = [];
-  var LEGACY_MOCK_PROFILE_IDS = { stella: true, hendrix: true, laurie: true, theo: true, milo: true };
+  var DEFAULT_AVATAR = './public/assets/images/avatar-bw.png';
+  var DEFAULT_PROFILES = [
+    {
+      id: 'viewer-main',
+      name: 'You',
+      avatar: DEFAULT_AVATAR,
+      bg: '#141414',
+      online: true,
+      peeking: false,
+    },
+  ];
 
-  var memoryStore = {};
-
-  function readJson(key, fallback) {
-    try {
-      var raw = root.localStorage ? root.localStorage.getItem(key) : null;
-      if (raw !== null) {
-        return JSON.parse(raw);
-      }
-    } catch (_) {}
-    if (Object.prototype.hasOwnProperty.call(memoryStore, key)) {
-      return memoryStore[key];
-    }
-    return fallback;
+  function createDeviceViewerId() {
+    return 'viewer_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
   }
 
-  function writeJson(key, value) {
-    memoryStore[key] = value;
+  function getViewerProfile() {
     try {
-      if (root.localStorage) {
-        root.localStorage.setItem(key, JSON.stringify(value));
+      var raw = root.localStorage ? root.localStorage.getItem(VIEWER_PROFILE_KEY) : null;
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && parsed.name) {
+          return {
+            id: parsed.id || 'viewer_default',
+            profileKey: 'viewer-main',
+            name: String(parsed.name).trim() || 'You',
+            avatar: parsed.avatar || DEFAULT_AVATAR,
+            updatedAt: parsed.updatedAt || Date.now(),
+          };
+        }
       }
     } catch (_) {}
+    var created = {
+      id: createDeviceViewerId(),
+      profileKey: 'viewer-main',
+      name: 'You',
+      avatar: DEFAULT_AVATAR,
+      updatedAt: Date.now(),
+    };
+    try {
+      if (root.localStorage) {
+        root.localStorage.setItem(VIEWER_PROFILE_KEY, JSON.stringify(created));
+      }
+    } catch (_) {}
+    return created;
+  }
+
+  function saveViewerProfile(viewer) {
+    var next = {
+      id: (viewer && viewer.id) || getViewerProfile().id,
+      profileKey: 'viewer-main',
+      name: String((viewer && viewer.name) || 'You').trim().slice(0, 32) || 'You',
+      avatar: (viewer && viewer.avatar) || DEFAULT_AVATAR,
+      updatedAt: Date.now(),
+    };
+    try {
+      if (root.localStorage) {
+        root.localStorage.setItem(VIEWER_PROFILE_KEY, JSON.stringify(next));
+      }
+    } catch (_) {}
+    syncPrefsToLevity({ viewer: next });
+    return next;
   }
 
   function loadProfiles() {
-    var parsed = readJson(STORAGE_PROFILES, null);
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-    var cleaned = parsed.filter(function (item) {
-      return (
-        item &&
-        typeof item === 'object' &&
-        item.id &&
-        item.name &&
-        !LEGACY_MOCK_PROFILE_IDS[String(item.id)]
-      );
-    });
-    if (cleaned.length !== parsed.length) {
-      writeJson(STORAGE_PROFILES, cleaned);
-    }
-    return cleaned;
+    var viewer = getViewerProfile();
+    return [
+      {
+        id: 'viewer-main',
+        name: viewer.name,
+        avatar: viewer.avatar,
+        bg: '#141414',
+        online: true,
+        peeking: false,
+      },
+    ];
   }
 
   function saveProfiles(profiles) {
-    writeJson(STORAGE_PROFILES, profiles);
+    if (Array.isArray(profiles) && profiles[0]) {
+      saveViewerProfile(profiles[0]);
+    }
   }
 
   function getActiveProfileId() {
-    var params = new URLSearchParams(root.location.search);
-    var fromUrl = params.get('profile');
-    if (fromUrl) {
-      if (LEGACY_MOCK_PROFILE_IDS[fromUrl]) {
-        setActiveProfileId('');
-        return '';
-      }
-      setActiveProfileId(fromUrl);
-      return fromUrl;
-    }
-    try {
-      var saved = root.localStorage ? root.localStorage.getItem(STORAGE_ACTIVE_PROFILE) : '';
-      if (saved) {
-        if (LEGACY_MOCK_PROFILE_IDS[saved]) {
-          setActiveProfileId('');
-          return '';
-        }
-        return saved;
-      }
-    } catch (_) {}
-    return '';
-  }
-
-  function setActiveProfileId(profileId) {
     try {
       if (root.localStorage) {
-        if (profileId) {
-          root.localStorage.setItem(STORAGE_ACTIVE_PROFILE, profileId);
-        } else {
-          root.localStorage.removeItem(STORAGE_ACTIVE_PROFILE);
-        }
+        root.localStorage.setItem(ACTIVE_PROFILE_KEY, 'viewer-main');
       }
     } catch (_) {}
+    return 'viewer-main';
   }
 
-  function getProfileAvatar(profileId) {
-    if (!profileId) return '';
-    var list = loadProfiles();
-    for (var i = 0; i < list.length; i++) {
-      if (list[i].id === profileId && list[i].avatar) {
-        return list[i].avatar;
+  function setActiveProfileId() {
+    return getActiveProfileId();
+  }
+
+  function getProfileAvatar() {
+    return getViewerProfile().avatar || DEFAULT_AVATAR;
+  }
+
+  function getLevityEndpoint(docPath) {
+    var cfg = root.StreamFlix.MachConfig && root.StreamFlix.MachConfig.CONFIG.levity;
+    if (!cfg) return null;
+    return {
+      url: cfg.projectBaseUrl + '/db/' + docPath.replace(/^\/+/, ''),
+      clientKey: cfg.clientKey,
+    };
+  }
+
+  var levityTimer = null;
+  var pendingLevityPatch = {};
+  function syncPrefsToLevity(partial) {
+    if (partial && typeof partial === 'object') {
+      Object.assign(pendingLevityPatch, partial);
+    }
+    if (levityTimer) root.clearTimeout(levityTimer);
+    levityTimer = root.setTimeout(async function () {
+      levityTimer = null;
+      if (root.navigator && root.navigator.onLine === false) return;
+      var viewer = getViewerProfile();
+      var ep = getLevityEndpoint('viewers/' + encodeURIComponent(viewer.id));
+      if (!ep) return;
+      var payload = Object.assign(
+        {
+          id: viewer.id,
+          name: viewer.name,
+          avatar: viewer.avatar,
+          updatedAt: Date.now(),
+        },
+        pendingLevityPatch
+      );
+      pendingLevityPatch = {};
+      try {
+        await fetch(ep.url, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Client-Key': ep.clientKey,
+          },
+          body: JSON.stringify(payload),
+        });
+      } catch (_) {}
+    }, 650);
+  }
+
+  async function pullViewerFromLevity() {
+    if (root.navigator && root.navigator.onLine === false) return null;
+    var viewer = getViewerProfile();
+    var ep = getLevityEndpoint('viewers/' + encodeURIComponent(viewer.id));
+    if (!ep) return null;
+    try {
+      var res = await fetch(ep.url, {
+        headers: { 'X-Client-Key': ep.clientKey },
+      });
+      if (!res.ok) return null;
+      var doc = await res.json();
+      if (doc && doc.name) {
+        var merged = {
+          id: viewer.id,
+          profileKey: 'viewer-main',
+          name: doc.name,
+          avatar: doc.avatar || viewer.avatar,
+          updatedAt: doc.updatedAt || Date.now(),
+        };
+        try {
+          if (root.localStorage) {
+            root.localStorage.setItem(VIEWER_PROFILE_KEY, JSON.stringify(merged));
+          }
+        } catch (_) {}
+        return merged;
       }
-    }
-    return '';
-  }
-
-  function defaultWatchSeed() {
-    return {};
-  }
-
-  var LEGACY_MOCK_IDS = { witcher: true, stocks: true, interior: true };
-
-  function sanitizeImageUrl(url) {
-    if (StreamFlix.Normalizer && StreamFlix.Normalizer.cleanImageUrl) {
-      return StreamFlix.Normalizer.cleanImageUrl(url);
-    }
-    if (!url || typeof url !== 'string') return '';
-    if (/(?:^|\/)(?:witcher-bg|geralt-popout|cw-witcher|cw-stocks|cw-interior|ep-witcher-1)\.png(?:$|\?)/i.test(url)) {
-      return '';
-    }
-    return url;
-  }
-
-  function sanitizeCachedEntry(entry) {
-    if (!entry || typeof entry !== 'object') return null;
-    if (LEGACY_MOCK_IDS[entry.id] && (!entry.url || /the-witcher-s04/i.test(entry.url) && entry.poster && /witcher-bg/i.test(entry.poster))) {
-      return null;
-    }
-    if (LEGACY_MOCK_IDS[entry.id] && !entry.url) return null;
-    entry.poster = sanitizeImageUrl(entry.poster);
-    entry.bg = sanitizeImageUrl(entry.bg);
-    if (entry.thumb !== undefined) entry.thumb = sanitizeImageUrl(entry.thumb);
-    return entry;
+    } catch (_) {}
+    return null;
   }
 
   function loadWatchMap(profileKey) {
-    var key = WATCH_PREFIX + (profileKey || 'default');
-    var parsed = readJson(key, null);
-    if (parsed && typeof parsed === 'object') {
-      var changed = false;
-      Object.keys(parsed).forEach(function (id) {
-        var entry = parsed[id];
-        if (!entry || (LEGACY_MOCK_IDS[id] && (!entry.url || !entry.poster || /witcher-bg|cw-witcher|cw-stocks|cw-interior/i.test(entry.poster + (entry.thumb || ''))))) {
-          delete parsed[id];
-          changed = true;
-          return;
-        }
-        var cleanPoster = sanitizeImageUrl(entry.poster);
-        var cleanBg = sanitizeImageUrl(entry.bg);
-        var cleanThumb = sanitizeImageUrl(entry.thumb);
-        if (cleanPoster !== entry.poster || cleanBg !== entry.bg || cleanThumb !== entry.thumb) {
-          entry.poster = cleanPoster;
-          entry.bg = cleanBg;
-          entry.thumb = cleanThumb;
-          changed = true;
-        }
-      });
-      if (changed) writeJson(key, parsed);
-      return parsed;
+    var key = profileKey || getActiveProfileId() || 'viewer-main';
+    var map = {};
+    try {
+      var raw =
+        (root.localStorage && root.localStorage.getItem(WATCH_MAP_PREFIX + key)) ||
+        (root.localStorage && root.localStorage.getItem(WATCH_MAP_PREFIX + 'default')) ||
+        (root.sessionStorage && root.sessionStorage.getItem(WATCH_MAP_PREFIX + key));
+      if (raw) map = JSON.parse(raw) || {};
+    } catch (_) {
+      map = {};
     }
-    return {};
+    return map;
   }
 
   function persistWatchMap(profileKey, watchMap) {
-    var key = WATCH_PREFIX + (profileKey || 'default');
-    writeJson(key, watchMap);
+    var key = profileKey || getActiveProfileId() || 'viewer-main';
+    try {
+      var json = JSON.stringify(watchMap || {});
+      if (root.localStorage) root.localStorage.setItem(WATCH_MAP_PREFIX + key, json);
+      if (root.sessionStorage) root.sessionStorage.setItem(WATCH_MAP_PREFIX + key, json);
+    } catch (_) {}
+    syncPrefsToLevity({ watchHistoryCount: Object.keys(watchMap || {}).length });
   }
 
   function loadSavedSet(profileKey) {
-    var key = SAVED_PREFIX + (profileKey || 'default');
-    var arr = readJson(key, null);
-    if (!Array.isArray(arr)) return new Set();
-    var filtered = arr.filter(function (id) {
-      return !LEGACY_MOCK_IDS[id];
-    });
-    if (filtered.length !== arr.length) {
-      writeJson(key, filtered);
+    var key = profileKey || getActiveProfileId() || 'viewer-main';
+    var arr = [];
+    try {
+      var raw =
+        (root.localStorage && root.localStorage.getItem(SAVED_MAP_PREFIX + key)) ||
+        (root.localStorage && root.localStorage.getItem(SAVED_MAP_PREFIX + 'default')) ||
+        (root.sessionStorage && root.sessionStorage.getItem(SAVED_MAP_PREFIX + key));
+      if (raw) arr = JSON.parse(raw) || [];
+    } catch (_) {
+      arr = [];
     }
-    return new Set(filtered);
+    return new Set(Array.isArray(arr) ? arr : []);
   }
 
   function persistSavedSet(profileKey, savedSet) {
-    var key = SAVED_PREFIX + (profileKey || 'default');
-    writeJson(key, Array.from(savedSet));
+    var key = profileKey || getActiveProfileId() || 'viewer-main';
+    var arr = Array.from(savedSet || []);
+    try {
+      var json = JSON.stringify(arr);
+      if (root.localStorage) root.localStorage.setItem(SAVED_MAP_PREFIX + key, json);
+      if (root.sessionStorage) root.sessionStorage.setItem(SAVED_MAP_PREFIX + key, json);
+    } catch (_) {}
+    syncPrefsToLevity({ savedIds: arr.slice(0, 60) });
   }
 
-  function compactSeasonDownloads(seasonDownloads) {
-    if (!seasonDownloads || typeof seasonDownloads !== 'object') return undefined;
-    var out = {};
-    Object.keys(seasonDownloads).forEach(function (sKey) {
-      var list = seasonDownloads[sKey];
-      if (!Array.isArray(list)) return;
-      out[sKey] = list.slice(0, 36).map(function (dl) {
-        return {
-          label: dl.label || '',
-          quality: dl.quality || '',
-          format: dl.format || '',
-          streamUrl: dl.streamUrl || dl.watch_url || dl.url || '',
-          url: dl.url || '',
-          size_bytes: dl.size_bytes || 0,
-          size: dl.size || '',
-          size_human: dl.size_human || '',
-        };
-      });
-    });
-    return out;
+  function loadSnapshotMap() {
+    var map = {};
+    try {
+      var raw =
+        (root.localStorage && root.localStorage.getItem(SNAPSHOT_MAP_KEY)) ||
+        (root.sessionStorage && root.sessionStorage.getItem(SNAPSHOT_MAP_KEY));
+      if (raw) map = JSON.parse(raw) || {};
+    } catch (_) {
+      map = {};
+    }
+    return map;
+  }
+
+  function persistSnapshotMap(map) {
+    try {
+      var keys = Object.keys(map || {});
+      if (keys.length > 90) {
+        keys
+          .sort(function (a, b) {
+            return (map[a].updatedAt || 0) - (map[b].updatedAt || 0);
+          })
+          .slice(0, keys.length - 90)
+          .forEach(function (k) {
+            delete map[k];
+          });
+      }
+      var json = JSON.stringify(map);
+      if (root.localStorage) root.localStorage.setItem(SNAPSHOT_MAP_KEY, json);
+    } catch (_) {}
   }
 
   function cacheTitleSnapshot(item) {
     if (!item || !item.id) return;
-    var cache = readJson(STORAGE_TITLE_CACHE, {});
-    if (!cache || typeof cache !== 'object') cache = {};
-    var prev = cache[item.id] || {};
-    var compactedSeasons = compactSeasonDownloads(item._seasonDownloads) || prev._seasonDownloads;
-    cache[item.id] = {
+    var map = loadSnapshotMap();
+    var prev = map[item.id] || {};
+    var Normalizer = root.StreamFlix.Normalizer;
+    var cleanPoster = Normalizer && Normalizer.cleanImageUrl ? Normalizer.cleanImageUrl(item.poster) : item.poster;
+    var cleanBg = Normalizer && Normalizer.cleanImageUrl ? Normalizer.cleanImageUrl(item.bg) : item.bg;
+    map[item.id] = Object.assign({}, prev, {
       id: item.id,
-      cleanTitle: item.cleanTitle || prev.cleanTitle,
-      displayTitle: item.displayTitle || prev.displayTitle,
-      kicker: item.kicker || prev.kicker,
-      poster: sanitizeImageUrl(item.poster) || sanitizeImageUrl(prev.poster),
-      bg: sanitizeImageUrl(item.bg) || sanitizeImageUrl(prev.bg),
-      url: item.url || prev.url,
+      cleanTitle: item.cleanTitle || prev.cleanTitle || '',
+      displayTitle: item.displayTitle || prev.displayTitle || '',
+      kicker: item.kicker || prev.kicker || 'FILM',
+      mediaType: item.mediaType || prev.mediaType || 'movie',
       year: item.year || prev.year || null,
-      mediaType: item.mediaType || prev.mediaType,
-      seasonNumber: item.seasonNumber || prev.seasonNumber,
+      poster: cleanPoster || prev.poster || '',
+      bg: cleanBg || prev.bg || cleanPoster || '',
+      synopsis: item.synopsis || prev.synopsis || '',
+      genres: item.genres || prev.genres,
+      seasonsLabel: item.seasonsLabel || prev.seasonsLabel || '',
       availableSeasons: item.availableSeasons || prev.availableSeasons,
       seasonUrls: item.seasonUrls || prev.seasonUrls,
-      altUrls: item.altUrls || prev.altUrls,
-      sourcesList: item.sourcesList || prev.sourcesList,
-      seasonInfo: item.seasonInfo || prev.seasonInfo,
-      category: item.category || prev.category,
-      genres: item.genres || prev.genres,
-      synopsis: item.synopsis || prev.synopsis,
-      match: item.match || prev.match,
-      rating: item.rating || prev.rating,
-      seasonsLabel: item.seasonsLabel || prev.seasonsLabel,
-      _seasonDownloads: compactedSeasons,
-    };
-    var keys = Object.keys(cache);
-    if (keys.length > 60) {
-      delete cache[keys[0]];
-    }
-    writeJson(STORAGE_TITLE_CACHE, cache);
+      rating: item.rating || prev.rating || '',
+      match: item.match || prev.match || '',
+      url: item.url || prev.url || '',
+      source: item.source || prev.source,
+      sourceName: item.sourceName || prev.sourceName,
+      _seasonDownloads: item._seasonDownloads || prev._seasonDownloads,
+      updatedAt: Date.now(),
+    });
+    persistSnapshotMap(map);
   }
 
   function lookupCachedTitle(id) {
     if (!id) return null;
-    var cache = readJson(STORAGE_TITLE_CACHE, {});
-    return cache && cache[id] ? sanitizeCachedEntry(cache[id]) : null;
-  }
-
-  function normalizeUrlPath(raw) {
-    if (!raw || typeof raw !== 'string') return '';
-    try {
-      var u = new URL(raw, 'https://placeholder.local');
-      return (u.pathname + u.search).replace(/\/+$/, '').toLowerCase();
-    } catch (_) {
-      return raw.trim().toLowerCase();
-    }
+    var map = loadSnapshotMap();
+    return map[id] || null;
   }
 
   function lookupCachedTitleByUrl(url) {
-    var target = normalizeUrlPath(url);
-    if (!target) return null;
-    var cache = readJson(STORAGE_TITLE_CACHE, {});
-    if (!cache || typeof cache !== 'object') return null;
-    var list = Object.values(cache);
-    for (var i = 0; i < list.length; i++) {
-      var it = sanitizeCachedEntry(list[i]);
-      if (!it) continue;
-      if (normalizeUrlPath(it.url) === target) return it;
-      if (it.seasonUrls && typeof it.seasonUrls === 'object') {
-        var sKeys = Object.keys(it.seasonUrls);
-        for (var j = 0; j < sKeys.length; j++) {
-          var entries = it.seasonUrls[sKeys[j]] || [];
-          for (var k = 0; k < entries.length; k++) {
-            if (normalizeUrlPath(entries[k] && entries[k].url) === target) return it;
-          }
-        }
+    if (!url) return null;
+    var cleanTarget = String(url).split('?')[0].replace(/\/+$/, '').toLowerCase();
+    var map = loadSnapshotMap();
+    var keys = Object.keys(map);
+    for (var i = 0; i < keys.length; i++) {
+      var item = map[keys[i]];
+      if (item && item.url && String(item.url).split('?')[0].replace(/\/+$/, '').toLowerCase() === cleanTarget) {
+        return item;
       }
     }
     return null;
@@ -292,61 +324,44 @@
 
   function recordWatchProgress(profileKey, item, opts) {
     if (!item || !item.id) return null;
-    var clamp = StreamFlix.Normalizer
-      ? StreamFlix.Normalizer.clampPercent
-      : function (v) {
-          return Math.max(0, Math.min(100, Number(v) || 0));
-        };
     var watchMap = loadWatchMap(profileKey);
     var prev = watchMap[item.id] || {};
     var o = opts || {};
+    var clamp = root.StreamFlix.Normalizer ? root.StreamFlix.Normalizer.clampPercent : function (x) { return Number(x) || 0; };
     var pct = clamp(o.percent !== undefined ? o.percent : prev.percent || 0);
+    var epMap = Object.assign({}, prev.episodes || {});
+    var seasonNum = o.season || prev.season || 1;
     var epIdx = o.episodeIndex !== undefined ? o.episodeIndex : prev.episodeIndex || 0;
-    var epSeason = o.season !== undefined ? o.season : prev.season || 1;
-    var epLabel =
-      o.episodeLabel ||
-      prev.episodeLabel ||
-      (item.mediaType === 'series'
-        ? 'S' + epSeason + ' • E' + (epIdx + 1)
-        : (item.year ? item.year + ' Film' : 'Film'));
-
-    var epProgressMap = Object.assign({}, prev.episodes || {});
-    epProgressMap['s' + epSeason + '-e' + epIdx] = pct;
+    var epKey = 's' + seasonNum + '-e' + epIdx;
+    epMap[epKey] = pct;
 
     var rec = {
       id: item.id,
-      cleanTitle: item.cleanTitle || prev.cleanTitle || item.id,
-      displayTitle: item.displayTitle || prev.displayTitle || (item.cleanTitle || '').toUpperCase(),
-      kicker: item.kicker || prev.kicker || (item.mediaType === 'series' ? 'SERIES' : 'FILM'),
-      thumb: sanitizeImageUrl(prev.thumb) || sanitizeImageUrl(item.poster),
-      poster: sanitizeImageUrl(item.poster) || sanitizeImageUrl(prev.poster),
-      bg: sanitizeImageUrl(item.bg) || sanitizeImageUrl(prev.bg),
-      url: item.url || prev.url,
-      year: item.year || prev.year || null,
+      title: item.cleanTitle || prev.title || 'Untitled',
+      poster: item.poster || prev.poster || '',
+      bg: item.bg || item.poster || prev.bg || '',
+      url: item.url || prev.url || '',
       mediaType: item.mediaType || prev.mediaType || 'movie',
-      seasonInfo: item.seasonInfo || prev.seasonInfo,
-      category: item.category || prev.category,
-      genres: item.genres || prev.genres,
-      synopsis: item.synopsis || prev.synopsis,
-      match: item.match || prev.match,
-      rating: item.rating || prev.rating,
-      seasonsLabel: item.seasonsLabel || prev.seasonsLabel,
-      season: epSeason,
+      season: seasonNum,
       episodeIndex: epIdx,
-      episodeLabel: epLabel,
+      episodeLabel: o.episodeLabel || prev.episodeLabel || 'S' + seasonNum + ' • E' + (epIdx + 1),
       percent: pct,
-      episodes: epProgressMap,
+      episodes: epMap,
       durationSec: o.durationSec || prev.durationSec || 900,
       updatedAt: Date.now(),
     };
     watchMap[item.id] = rec;
     cacheTitleSnapshot(item);
     persistWatchMap(profileKey, watchMap);
-    return {watchMap: watchMap, record: rec};
+    return { watchMap: watchMap, record: rec };
   }
 
   StreamFlix.Storage = {
     DEFAULT_PROFILES: DEFAULT_PROFILES,
+    getViewerProfile: getViewerProfile,
+    saveViewerProfile: saveViewerProfile,
+    pullViewerFromLevity: pullViewerFromLevity,
+    syncPrefsToLevity: syncPrefsToLevity,
     loadProfiles: loadProfiles,
     saveProfiles: saveProfiles,
     getActiveProfileId: getActiveProfileId,

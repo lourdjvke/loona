@@ -21,6 +21,108 @@
   var db = {}; // { [showId]: { showId, title, poster, bg, mediaType, year, url, expanded, ..., episodes: { [epKey]: rec } } }
   var activeControllers = new Map(); // key: showId + '::' + epKey -> AbortController
   var activeFlushPromises = new Map();
+  var nativeListenersAttached = false;
+  var bgUnrestrictedRequested = false;
+
+  function hasMachDownloads() {
+    try {
+      return Boolean(
+        root.Mach &&
+        ((typeof root.Mach.isMachApk === 'function' && root.Mach.isMachApk()) || root.Mach.isNative) &&
+        root.Mach.downloads &&
+        typeof root.Mach.downloads.start === 'function'
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function findRecordByNativeTask(task) {
+    if (!task) return null;
+    var tid = task.id || task.taskId || '';
+    var tFile = task.fileName || task.filename || '';
+    var shows = Object.values(db);
+    for (var i = 0; i < shows.length; i++) {
+      var s = shows[i];
+      if (!s || !s.episodes) continue;
+      var eps = Object.values(s.episodes);
+      for (var j = 0; j < eps.length; j++) {
+        var ep = eps[j];
+        if (!ep) continue;
+        if (tid && ep.nativeTaskId === tid) return { show: s, rec: ep };
+        if (tFile && ep.nativeFileName && ep.nativeFileName === tFile) return { show: s, rec: ep };
+      }
+    }
+    return null;
+  }
+
+  function applyNativeTaskToRecord(task, eventKind) {
+    var hit = findRecordByNativeTask(task);
+    if (!hit) return false;
+    var rec = hit.rec;
+    if (task.id && !rec.nativeTaskId) rec.nativeTaskId = task.id;
+    var bw = Number(task.bytesDownloaded || task.bytesWritten || 0);
+    var tb = Number(task.totalBytes || 0);
+    if (bw > 0) rec.bytesWritten = bw;
+    if (tb > 0) rec.totalBytes = tb;
+    if (task.streamUrl) rec.nativeStreamUrl = task.streamUrl;
+    if (task.uri) rec.nativeUri = task.uri;
+    if (task.path) rec.nativePath = task.path;
+
+    var st = String(task.status || eventKind || '').toLowerCase();
+    if (st === 'completed' || st === 'done') {
+      rec.status = 'completed';
+      rec.percent = 100;
+      rec.mode = 'mach-native';
+      if (!rec.totalBytes && rec.bytesWritten) rec.totalBytes = rec.bytesWritten;
+      if (!rec.bytesWritten && rec.totalBytes) rec.bytesWritten = rec.totalBytes;
+      rec.userPaused = false;
+    } else if (st === 'paused') {
+      rec.status = 'paused';
+      rec.userPaused = true;
+    } else if (st === 'failed' || st === 'error') {
+      rec.status = 'waiting';
+      rec.lastError = task.error || 'Download interrupted';
+    } else if (st === 'downloading' || st === 'queued' || st === 'progress') {
+      rec.mode = 'mach-native';
+      if (!rec.userPaused) {
+        rec.status = st === 'queued' ? 'queued' : 'downloading';
+      }
+      if (typeof task.percent === 'number' && isFinite(task.percent)) {
+        rec.percent = Math.min(99.9, Math.max(rec.percent || 0, task.percent));
+      } else if (rec.totalBytes > 0 && rec.bytesWritten > 0) {
+        rec.percent = Math.min(99.9, (rec.bytesWritten / rec.totalBytes) * 100);
+      }
+    }
+    rec.updatedAt = Date.now();
+    notify(st === 'completed' || st === 'paused' || st === 'failed');
+    return true;
+  }
+
+  function attachNativeDownloadListeners() {
+    if (nativeListenersAttached || !hasMachDownloads()) return;
+    nativeListenersAttached = true;
+    var dl = root.Mach.downloads;
+    if (typeof dl.onProgress === 'function') {
+      dl.onProgress(function (evt) { applyNativeTaskToRecord(evt, 'downloading'); });
+    }
+    if (typeof dl.onComplete === 'function') {
+      dl.onComplete(function (evt) { applyNativeTaskToRecord(evt, 'completed'); });
+    }
+    if (typeof dl.onError === 'function') {
+      dl.onError(function (evt) { applyNativeTaskToRecord(evt, 'failed'); });
+    }
+  }
+
+  async function reconcileNativeDownloadsQueue() {
+    if (!hasMachDownloads() || typeof root.Mach.downloads.getQueue !== 'function') return;
+    attachNativeDownloadListeners();
+    try {
+      var q = await root.Mach.downloads.getQueue();
+      var list = Array.isArray(q) ? q : (q && Array.isArray(q.tasks) ? q.tasks : []);
+      list.forEach(function (t) { applyNativeTaskToRecord(t); });
+    } catch (_) {}
+  }
   var activeQueue = [];
   var isProcessing = false;
   var listeners = [];
@@ -365,6 +467,44 @@
       rec.updatedAt = Date.now();
       notify(true);
       return;
+    }
+
+    if (hasMachDownloads() && isRemote) {
+      attachNativeDownloadListeners();
+      var fetchUrlNative = rawStreamUrl;
+      if (fetchUrlNative.indexOf('/api/stream?url=') === -1 && fetchUrlNative.indexOf('localhost') === -1 && fetchUrlNative.indexOf('/__mach_') === -1) {
+        fetchUrlNative = 'https://movies-worker.codalchemy.workers.dev/api/stream?url=' + encodeURIComponent(fetchUrlNative);
+      }
+      if (!bgUnrestrictedRequested && root.Mach.background && typeof root.Mach.background.ensureUnrestricted === 'function') {
+        bgUnrestrictedRequested = true;
+        root.Mach.background.ensureUnrestricted().catch(function () {});
+      }
+      var nFileName = safeSegment(showId) + '_' + safeSegment(epKey) + '.mp4';
+      rec.nativeFileName = nFileName;
+      rec.mode = 'mach-native';
+      rec.status = 'downloading';
+      rec.userPaused = false;
+      rec.updatedAt = Date.now();
+      notify(true);
+      try {
+        var dlRes = await root.Mach.downloads.start({
+          url: fetchUrlNative,
+          fileName: nFileName,
+          subFolder: 'Loona/' + safeSegment(showId),
+          saveTo: 'opfs',
+          mimeType: 'video/mp4',
+          notifyProgress: true,
+        });
+        if (dlRes && dlRes.taskId) {
+          rec.nativeTaskId = dlRes.taskId;
+        } else if (dlRes && dlRes.id) {
+          rec.nativeTaskId = dlRes.id;
+        }
+        notify(true);
+        return;
+      } catch (nativeErr) {
+        // Fall through cleanly to WebView OPFS stream download if native call rejected
+      }
     }
 
     var taskKey = showId + '::' + epKey;
@@ -743,6 +883,9 @@
     if (!show || !show.episodes[epKey]) return;
     show.episodes[epKey].status = 'paused';
     show.episodes[epKey].userPaused = true;
+    if (hasMachDownloads() && show.episodes[epKey].nativeTaskId && typeof root.Mach.downloads.pause === 'function') {
+      try { root.Mach.downloads.pause(show.episodes[epKey].nativeTaskId).catch(function () {}); } catch (_) {}
+    }
     var taskKey = showId + '::' + epKey;
     var ctrl = activeControllers.get(taskKey);
     if (ctrl) {
@@ -760,6 +903,13 @@
     var show = db[showId];
     if (!show || !show.episodes[epKey]) return;
     if (show.episodes[epKey].status === 'completed' && show.episodes[epKey].bytesWritten > 0) return;
+    if (hasMachDownloads() && show.episodes[epKey].nativeTaskId && typeof root.Mach.downloads.resume === 'function') {
+      show.episodes[epKey].userPaused = false;
+      show.episodes[epKey].status = 'downloading';
+      notify(true);
+      try { root.Mach.downloads.resume(show.episodes[epKey].nativeTaskId).catch(function () {}); } catch (_) {}
+      return;
+    }
     show.episodes[epKey].userPaused = false;
     show.episodes[epKey].status = 'queued';
     notify(true);
@@ -785,6 +935,10 @@
   }
 
   async function deleteEpisode(showId, epKey) {
+    var recDel = db[showId] && db[showId].episodes ? db[showId].episodes[epKey] : null;
+    if (hasMachDownloads() && recDel && recDel.nativeTaskId && typeof root.Mach.downloads.cancel === 'function') {
+      try { await root.Mach.downloads.cancel(recDel.nativeTaskId); } catch (_) {}
+    }
     pauseTask(showId, epKey);
     var show = db[showId];
     if (!show || !show.episodes[epKey]) return;
@@ -985,7 +1139,7 @@
       rec &&
         rec.status === 'completed' &&
         rec.mode !== 'opfs-package' &&
-        (rec.bytesWritten > 0 || rec.mode === 'idb-video')
+        (rec.bytesWritten > 0 || rec.mode === 'idb-video' || rec.mode === 'mach-native')
     );
   }
 
@@ -1024,6 +1178,13 @@
 
     if (rec && rec.mode === 'opfs-package') {
       return null;
+    }
+    if (rec && rec.status === 'completed' && (rec.nativeStreamUrl || rec.nativeUri || rec.nativePath)) {
+      if (rec.nativeStreamUrl) return rec.nativeStreamUrl;
+      var mediaRef = rec.nativeUri || rec.nativePath;
+      if (mediaRef) {
+        return root.location.origin + '/__mach_media__?uri=' + encodeURIComponent(mediaRef);
+      }
     }
 
     if (rec && rec.mode === 'idb-video' && StreamFlix.IndexedDB) {
@@ -1146,6 +1307,7 @@
       loadIndexLocal();
 
       var diskManifest = await readOpfsManifest();
+      await reconcileNativeDownloadsQueue();
       if (diskManifest) {
         mergeManifestData(diskManifest);
       }
@@ -1266,7 +1428,23 @@
     root.setTimeout(bootstrapAutoInit, 0);
   }
 
+  function getHostShareSource(showOrQuery, epKey, opts) {
+    var resolved = resolveEpisodeRecord(showOrQuery, Object.assign({ epKey: epKey }, opts || {}));
+    var rec = resolved && resolved.rec;
+    if (!rec || rec.status !== 'completed') return null;
+    if (rec.nativeUri || rec.nativePath) {
+      return {
+        uri: rec.nativeUri || rec.nativePath,
+        mimeType: rec.mimeType || 'video/mp4',
+        fileName: rec.nativeFileName || rec.fileName || 'video.mp4',
+        bytes: rec.bytesWritten || rec.totalBytes || 0,
+      };
+    }
+    return null;
+  }
+
   StreamFlix.OPFS = {
+    getHostShareSource: getHostShareSource,
     init: init,
     ready: ready,
     subscribe: subscribe,

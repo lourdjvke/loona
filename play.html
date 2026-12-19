@@ -3,9 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Watch — StreamFlix Mobile</title>
+    <title>Watch — Loona</title>
     <meta name="description" content="Stream movies and series with custom player, episode selector, OPFS offline downloads, and resume recovery." />
-    <meta property="og:title" content="Watch — StreamFlix Mobile" />
+    <meta property="og:title" content="Watch — Loona" />
     <meta property="og:description" content="Watch anytime with instant progress recovery." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -40,6 +40,7 @@
               playsinline
               preload="metadata"
             ></video>
+            <div class="brightness-tint-overlay" id="brightnessTintOverlay" aria-hidden="true"></div>
             <div class="cinema-scrim" aria-hidden="true"></div>
 
             <!-- Long-Press 2X Speed HUD Badge -->
@@ -77,6 +78,14 @@
                 <div class="cinema-ep-line" id="playHeaderEp">Loading stream...</div>
               </div>
 
+              <button type="button" class="wifi-mini-btn wifi-mini-btn--player" id="playWifiBtn" aria-label="Watch together over Wi-Fi">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+                  <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+                  <line x1="12" y1="20" x2="12.01" y2="20" />
+                </svg>
+                <span class="wifi-mini-count" id="playWifiCount" hidden>0</span>
+              </button>
               <button type="button" class="cinema-speed-btn" id="playSpeedBtn" aria-label="Playback speed">1x</button>
               <button type="button" class="cinema-circle-btn" id="playMuteBtn" aria-label="Toggle sound">
                 <svg id="playVolOnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -272,6 +281,22 @@
             </div>
           </div>
 
+          <!-- Watch Together on Wi-Fi Sheet -->
+          <div class="wp-modal-backdrop" id="playWifiModal" hidden>
+            <div class="wp-modal-sheet" role="dialog" aria-modal="true" aria-label="Watch Together on Wi-Fi">
+              <div class="wp-modal-head">
+                <div>
+                  <div class="wp-modal-title">Watch Together on Wi-Fi</div>
+                  <div class="wp-modal-sub" id="playWpSub">Sync video, landscape, volume &amp; brightness</div>
+                </div>
+                <button type="button" class="wp-modal-close" id="playWpCloseBtn" aria-label="Close">✕</button>
+              </div>
+              <div class="wp-modal-list" id="playWpList"></div>
+              <div class="wp-modal-foot">
+                <button type="button" class="lib-primary-btn" id="playWpBroadcastBtn">Invite All Nearby</button>
+              </div>
+            </div>
+          </div>
           <div class="toast-pill" id="playToastPill" role="status" aria-live="polite"></div>
         </section>
       </div>
@@ -284,6 +309,10 @@
     <script defer src="./js/indexeddb.js"></script>
     <script defer src="./js/opfs.js"></script>
     <script defer src="./js/loader.js"></script>
+    <script defer src="./js/mach-config.js"></script>
+    <script defer src="./js/liquid-hud.js"></script>
+    <script defer src="./js/wifi-sync.js"></script>
+    <script defer src="./js/island-controller.js"></script>
     <script defer src="./play.js"></script>
     <script>
       if ('serviceWorker' in navigator) {
