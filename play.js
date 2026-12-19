@@ -1925,13 +1925,17 @@
     }
 
     if (playVideo) {
-      playVideo.addEventListener('play', function () {
-        broadcastWatchSync({ event: 'play', isPlaying: true });
-        pushIslandPlaybackState(false);
+      playVideo.addEventListener("play", function () {
+        broadcastWatchSync({ event: "play", isPlaying: true });
+        if (StreamFlix.Island && (document.hidden || (StreamFlix.Island.isUserEnabled && StreamFlix.Island.isUserEnabled()))) {
+          pushIslandPlaybackState(false);
+        }
       });
-      playVideo.addEventListener('pause', function () {
-        broadcastWatchSync({ event: 'pause', isPlaying: false });
-        pushIslandPlaybackState(false);
+      playVideo.addEventListener("pause", function () {
+        broadcastWatchSync({ event: "pause", isPlaying: false });
+        if (StreamFlix.Island && (document.hidden || (StreamFlix.Island.isUserEnabled && StreamFlix.Island.isUserEnabled()))) {
+          pushIslandPlaybackState(false);
+        }
       });
       playVideo.addEventListener('seeked', function () {
         broadcastWatchSync({ event: 'seek' });
@@ -1963,11 +1967,22 @@
         }
       });
 
-      document.addEventListener('visibilitychange', function () {
-        if (document.hidden && playbackState.isPlaying) {
-          pushIslandPlaybackState(true);
-        }
+      var handoffToIslandOnLeave = function () {
+        if (!currentItem || !currentItem.id) return;
+        if (!playbackState.isPlaying && !(playVideo && !playVideo.paused && !playVideo.ended)) return;
+        try {
+          if (window.Mach && Mach.background && Mach.background.start) {
+            Mach.background.start({ title: "Loona Playing", body: currentItem.cleanTitle || "Movie active in background", intervalMs: 15000 });
+          }
+        } catch (_) {}
+        pushIslandPlaybackState(false);
+      };
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) handoffToIslandOnLeave();
       });
+      window.addEventListener("pagehide", handoffToIslandOnLeave);
+      window.addEventListener("mach-app-leaving", handoffToIslandOnLeave);
+      window.addEventListener("mach-app-paused", handoffToIslandOnLeave);
     }
 
     // Physical phone rotation -> triggers native Mach APK sensorLandscape & fullscreen automatically

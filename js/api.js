@@ -1,25 +1,42 @@
 /**
- * Pure Vanilla JS Helper: Direct Client-Side Static API Resolver with Persistent TTL Caching,
- * Christmas 2026 Movie & Animation Aggregator, Multi-Season Discovery & Probe
+ * Pure Vanilla JS Helper: Fast Timeout-Protected API Resolver with Persistent TTL Caching,
+ * Instant Sync Cache Reads, Christmas 2026 Aggregator & Multi-Season Discovery
  */
 (function (root) {
   'use strict';
+
   var StreamFlix = (root.StreamFlix = root.StreamFlix || {});
   var API_BASE = 'https://movies-worker.codalchemy.workers.dev';
-  var PERSISTENT_CACHE_PREFIX = 'loona_api_cache_v3_';
-  var CACHE_INDEX_KEY = 'loona_api_cache_index_v3';
-
-  var TTL_FEED_MS = 30 * 60 * 1000;        // 30 minutes
-  var TTL_HOLIDAY_MS = 45 * 60 * 1000;     // 45 minutes
-  var TTL_SPOTLIGHT_MS = 45 * 60 * 1000;   // 45 minutes
-  var TTL_SEARCH_MS = 20 * 60 * 1000;      // 20 minutes
-  var TTL_DETAIL_MS = 60 * 60 * 1000;      // 60 minutes
+  var PERSISTENT_CACHE_PREFIX = 'loona_api_cache_v4_';
+  var CACHE_INDEX_KEY = 'loona_api_cache_index_v4';
+  var TTL_FEED_MS = 30 * 60 * 1000;
+  var TTL_HOLIDAY_MS = 45 * 60 * 1000;
+  var TTL_SPOTLIGHT_MS = 45 * 60 * 1000;
+  var TTL_SEARCH_MS = 20 * 60 * 1000;
+  var TTL_DETAIL_MS = 60 * 60 * 1000;
+  var FETCH_TIMEOUT_MS = 7000;
 
   var feedCache = new Map();
   var searchCache = new Map();
   var detailCache = new Map();
   var probedSizes = new Map();
   var itemRegistry = new Map();
+  var inflightFeeds = new Map();
+
+  function fetchWithTimeout(url, opts, timeoutMs) {
+    var ms = timeoutMs || FETCH_TIMEOUT_MS;
+    if (typeof AbortController !== 'function') {
+      return fetch(url, opts);
+    }
+    var ctrl = new AbortController();
+    var timer = root.setTimeout(function () {
+      try { ctrl.abort(); } catch (_) {}
+    }, ms);
+    var merged = Object.assign({}, opts || {}, { signal: ctrl.signal });
+    return fetch(url, merged).finally(function () {
+      root.clearTimeout(timer);
+    });
+  }
 
   function readPersistentCache(key) {
     try {
@@ -41,30 +58,33 @@
   }
 
   function writePersistentCache(key, data, ttlMs) {
-    try {
-      if (!root.localStorage) return;
-      var now = Date.now();
-      var fullKey = PERSISTENT_CACHE_PREFIX + key;
-      root.localStorage.setItem(
-        fullKey,
-        JSON.stringify({ ts: now, expiresAt: now + (ttlMs || TTL_FEED_MS), data: data })
-      );
-      var idx = [];
+    // Defer storage writes slightly so rendering/scrolling never stutters
+    root.setTimeout(function () {
       try {
-        idx = JSON.parse(root.localStorage.getItem(CACHE_INDEX_KEY) || '[]') || [];
-      } catch (_) {
-        idx = [];
-      }
-      idx = idx.filter(function (k) { return k !== key; });
-      idx.unshift(key);
-      if (idx.length > 48) {
-        idx.slice(48).forEach(function (evictKey) {
-          try { root.localStorage.removeItem(PERSISTENT_CACHE_PREFIX + evictKey); } catch (_) {}
-        });
-        idx = idx.slice(0, 48);
-      }
-      root.localStorage.setItem(CACHE_INDEX_KEY, JSON.stringify(idx));
-    } catch (_) {}
+        if (!root.localStorage) return;
+        var now = Date.now();
+        var fullKey = PERSISTENT_CACHE_PREFIX + key;
+        root.localStorage.setItem(
+          fullKey,
+          JSON.stringify({ ts: now, expiresAt: now + (ttlMs || TTL_FEED_MS), data: data })
+        );
+        var idx = [];
+        try {
+          idx = JSON.parse(root.localStorage.getItem(CACHE_INDEX_KEY) || '[]') || [];
+        } catch (_) {
+          idx = [];
+        }
+        idx = idx.filter(function (k) { return k !== key; });
+        idx.unshift(key);
+        if (idx.length > 42) {
+          idx.slice(42).forEach(function (evictKey) {
+            try { root.localStorage.removeItem(PERSISTENT_CACHE_PREFIX + evictKey); } catch (_) {}
+          });
+          idx = idx.slice(0, 42);
+        }
+        root.localStorage.setItem(CACHE_INDEX_KEY, JSON.stringify(idx));
+      } catch (_) {}
+    }, 60);
   }
 
   function clearCatalogCache() {
@@ -75,7 +95,7 @@
       if (!root.localStorage) return 0;
       var removed = 0;
       Object.keys(root.localStorage).forEach(function (k) {
-        if (k.indexOf(PERSISTENT_CACHE_PREFIX) === 0 || k === CACHE_INDEX_KEY) {
+        if (k.indexOf(PERSISTENT_CACHE_PREFIX) === 0 || k === CACHE_INDEX_KEY || k.indexOf('loona_api_cache_v3_') === 0) {
           root.localStorage.removeItem(k);
           removed++;
         }
@@ -98,6 +118,35 @@
     } catch (_) {
       return { totalEntries: 0, freshEntries: 0 };
     }
+  }
+
+  function getCachedFeedSync(categorySlug) {
+    if (feedCache.has(categorySlug)) return feedCache.get(categorySlug);
+    var hit = readPersistentCache('feed_' + categorySlug);
+    if (hit && Array.isArray(hit.data) && hit.data.length > 0) {
+      hydrateItems(hit.data);
+      feedCache.set(categorySlug, hit.data);
+      return hit.data;
+    }
+    return [];
+  }
+
+  function getCachedChristmasSync() {
+    var hit = readPersistentCache('christmas_2026_curated');
+    if (hit && Array.isArray(hit.data) && hit.data.length > 0) {
+      hydrateItems(hit.data);
+      return hit.data;
+    }
+    return getCachedFeedSync('christmas');
+  }
+
+  function getCachedSpotlightSync() {
+    var hit = readPersistentCache('hero_spotlight_v4');
+    if (hit && Array.isArray(hit.data) && hit.data.length > 0) {
+      hydrateItems(hit.data);
+      return hit.data;
+    }
+    return [];
   }
 
   function toProxiedStreamUrl(rawUrl) {
@@ -159,24 +208,33 @@
   }
 
   async function fetchFeedFresh(categorySlug) {
-    var Normalizer = StreamFlix.Normalizer;
-    var endpoint =
-      categorySlug === 'latest'
-        ? API_BASE + '/api/feed/latest?source=all'
-        : API_BASE + '/api/feed/category/' + encodeURIComponent(categorySlug) + '?source=all';
-    var res = await fetch(endpoint);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    var data = await res.json();
-    var rawList = Array.isArray(data.results) ? data.results : [];
-    var normalized = Normalizer.deduplicateItems(
-      rawList.map(function (r) {
-        return Normalizer.normalizeMediaItem(r, categorySlug);
-      })
-    );
-    hydrateItems(normalized);
-    feedCache.set(categorySlug, normalized);
-    writePersistentCache('feed_' + categorySlug, normalized, TTL_FEED_MS);
-    return normalized;
+    if (inflightFeeds.has(categorySlug)) return inflightFeeds.get(categorySlug);
+    var p = (async function () {
+      var Normalizer = StreamFlix.Normalizer;
+      var endpoint =
+        categorySlug === 'latest'
+          ? API_BASE + '/api/feed/latest?source=all'
+          : API_BASE + '/api/feed/category/' + encodeURIComponent(categorySlug) + '?source=all';
+      var res = await fetchWithTimeout(endpoint, null, FETCH_TIMEOUT_MS);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      var data = await res.json();
+      var rawList = Array.isArray(data.results) ? data.results : [];
+      var normalized = Normalizer.deduplicateItems(
+        rawList.map(function (r) {
+          return Normalizer.normalizeMediaItem(r, categorySlug);
+        })
+      );
+      hydrateItems(normalized);
+      feedCache.set(categorySlug, normalized);
+      writePersistentCache('feed_' + categorySlug, normalized, TTL_FEED_MS);
+      return normalized;
+    })();
+    inflightFeeds.set(categorySlug, p);
+    try {
+      return await p;
+    } finally {
+      inflightFeeds.delete(categorySlug);
+    }
   }
 
   async function fetchFeed(categorySlug, opts) {
@@ -191,7 +249,6 @@
       if (hit.isFresh || (root.navigator && root.navigator.onLine === false)) {
         return hit.data;
       }
-      // Stale-while-revalidate: refresh quietly in background
       fetchFeedFresh(categorySlug).catch(function () {});
       return hit.data;
     }
@@ -211,10 +268,11 @@
       searchCache.set(cacheKey, diskHit.data);
       return diskHit.data;
     }
-
     var Normalizer = StreamFlix.Normalizer;
-    var res = await fetch(
-      API_BASE + '/api/search?query=' + encodeURIComponent(q) + '&source=all'
+    var res = await fetchWithTimeout(
+      API_BASE + '/api/search?query=' + encodeURIComponent(q) + '&source=all',
+      null,
+      FETCH_TIMEOUT_MS
     );
     if (!res.ok) throw new Error('HTTP ' + res.status);
     var data = await res.json();
@@ -222,7 +280,6 @@
     var normalizedList = rawList.map(function (r) {
       return Normalizer.normalizeMediaItem(r, 'search');
     });
-
     var seriesGroups = new Map();
     normalizedList.forEach(function (it) {
       var baseKey = it.cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -255,7 +312,6 @@
         });
       }
     });
-
     var seen = new Set();
     var results = [];
     normalizedList.forEach(function (it) {
@@ -275,9 +331,9 @@
   }
 
   /**
-   * Curated Christmas 2026 Slider Aggregator:
-   * Pulls live API feeds ('christmas', 'christmas-movies') + targeted 2026 Christmas & Animation queries,
-   * prioritizing 2026 releases and animated holiday classics.
+   * Fast Christmas 2026 Slider Aggregator:
+   * Fetches the direct 'christmas' & 'christmas-movies' category endpoints first (returns 50+ items fast!)
+   * instead of saturating the mobile connection pool with 7 parallel searches.
    */
   async function fetchChristmas2026(opts) {
     var force = opts && opts.force;
@@ -287,59 +343,31 @@
       hydrateItems(hit.data);
       return hit.data;
     }
-
     var Normalizer = StreamFlix.Normalizer;
-    var queries = [
-      'christmas 2026',
-      'christmas',
-      'grinch',
-      'klaus',
-      'santa',
-    ];
     var settled = await Promise.allSettled([
-      fetchFeed('christmas').catch(function () { return []; }),
-      fetchFeed('christmas-movies').catch(function () { return []; }),
-      fetchFeed('animation').catch(function () { return []; }),
-      searchCatalog(queries[0]).catch(function () { return []; }),
-      searchCatalog(queries[1]).catch(function () { return []; }),
-      searchCatalog(queries[2]).catch(function () { return []; }),
-      searchCatalog(queries[3]).catch(function () { return []; }),
+      fetchFeed('christmas', { force: force }).catch(function () { return []; }),
+      fetchFeed('christmas-movies', { force: force }).catch(function () { return []; }),
     ]);
-
     var pool = [];
     for (var i = 0; i < settled.length; i++) {
-      if (settled[i].status !== 'fulfilled' || !Array.isArray(settled[i].value)) continue;
-      if (i === 2) {
-        // Only holiday/winter items from general animation feed
-        settled[i].value.forEach(function (it) {
-          var t = String(it.cleanTitle || '').toLowerCase();
-          if (/christmas|santa|grinch|klaus|snow|holiday|winter|elf|reindeer|scrooge/i.test(t)) {
-            pool.push(it);
-          }
-        });
-      } else {
-        settled[i].value.forEach(function (it) {
-          var t = String(it.cleanTitle || '').toLowerCase();
-          // Exclude unrelated results that leaked from loose search matches
-          if (i >= 5 && !/christmas|santa|grinch|klaus|holiday|winter|scrooge|snow|nutcracker/i.test(t)) return;
-          pool.push(it);
-        });
+      if (settled[i].status === 'fulfilled' && Array.isArray(settled[i].value)) {
+        pool = pool.concat(settled[i].value);
       }
     }
-
+    if (pool.length < 6) {
+      var fallback = await searchCatalog('christmas').catch(function () { return []; });
+      pool = pool.concat(fallback);
+    }
     var deduped = Normalizer.deduplicateItems(pool);
     deduped.sort(function (a, b) {
       var aTitle = String(a.cleanTitle || '').toLowerCase();
       var bTitle = String(b.cleanTitle || '').toLowerCase();
       var aScore = (Number(a.year) === 2026 ? 200 : Number(a.year) === 2025 ? 100 : 0) +
-        (/christmas|santa|grinch|klaus|wimpy kid/i.test(aTitle) ? 50 : 0) +
-        (/animation|animated|wimpy|grinch|klaus|polar/i.test(aTitle + ' ' + (a.genres || []).join(' ')) ? 25 : 0);
+        (/christmas|santa|grinch|klaus|holiday|winter|snow|wimpy/i.test(aTitle) ? 50 : 0);
       var bScore = (Number(b.year) === 2026 ? 200 : Number(b.year) === 2025 ? 100 : 0) +
-        (/christmas|santa|grinch|klaus|wimpy kid/i.test(bTitle) ? 50 : 0) +
-        (/animation|animated|wimpy|grinch|klaus|polar/i.test(bTitle + ' ' + (b.genres || []).join(' ')) ? 25 : 0);
+        (/christmas|santa|grinch|klaus|holiday|winter|snow|wimpy/i.test(bTitle) ? 50 : 0);
       return bScore - aScore || (Number(b.year) || 0) - (Number(a.year) || 0);
     });
-
     if (deduped.length > 0) {
       hydrateItems(deduped);
       writePersistentCache(cacheKey, deduped, TTL_HOLIDAY_MS);
@@ -352,25 +380,26 @@
   async function fetchHeroSpotlightByQueries(titles) {
     var cacheKey = 'hero_spotlight_v4';
     var cached = readPersistentCache(cacheKey);
-    if (cached && Array.isArray(cached.data) && cached.data.length >= 4 && (cached.isFresh || (root.navigator && root.navigator.onLine === false))) {
+    if (cached && Array.isArray(cached.data) && cached.data.length >= 3 && (cached.isFresh || (root.navigator && root.navigator.onLine === false))) {
       hydrateItems(cached.data);
       return cached.data;
     }
     var Normalizer = StreamFlix.Normalizer;
+    var sliceTitles = (Array.isArray(titles) ? titles : []).slice(0, 4);
     var resolved = await Promise.all(
-      titles.map(async function (q) {
+      sliceTitles.map(async function (q) {
         try {
-          var res = await fetch(
-            API_BASE + '/api/search?query=' + encodeURIComponent(q) + '&source=all'
+          var res = await fetchWithTimeout(
+            API_BASE + '/api/search?query=' + encodeURIComponent(q) + '&source=all',
+            null,
+            6000
           );
           if (!res.ok) return null;
           var data = await res.json();
           var rows = Array.isArray(data.results) ? data.results : [];
           if (rows.length === 0) return null;
           var normalized = Normalizer.deduplicateItems(
-            rows.map(function (r) {
-              return Normalizer.normalizeMediaItem(r, 'spotlight');
-            })
+            rows.map(function (r) { return Normalizer.normalizeMediaItem(r, 'spotlight'); })
           );
           normalized.sort(function (a, b) {
             return scoreSearchRelevance(b, q) - scoreSearchRelevance(a, q);
@@ -400,9 +429,7 @@
     try {
       var Normalizer = StreamFlix.Normalizer;
       var matches = await searchCatalog(item.cleanTitle);
-      var key =
-        item.dedupeKey ||
-        String(item.cleanTitle || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+      var key = item.dedupeKey || String(item.cleanTitle || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
       matches.forEach(function (candidate) {
         if (candidate.dedupeKey === key) {
           Normalizer.mergeSeasonEntry(item, candidate);
@@ -425,7 +452,6 @@
       detailCache.set(cacheKey, diskDet.data);
       return diskDet.data;
     }
-
     var seasonEntries =
       item.seasonUrls && Array.isArray(item.seasonUrls[sNum]) ? item.seasonUrls[sNum] : [];
     var urlsToTry = seasonEntries
@@ -440,19 +466,17 @@
           return a.url && (!a.seasonNumber || a.seasonNumber === sNum);
         })
       );
-
     var seenUrl = new Set();
     urlsToTry = urlsToTry.filter(function (c) {
       if (!c || !c.url || seenUrl.has(c.url)) return false;
       seenUrl.add(c.url);
       return true;
     });
-
     var bestDetail = null;
-    for (var i = 0; i < Math.min(4, urlsToTry.length); i++) {
+    for (var i = 0; i < Math.min(3, urlsToTry.length); i++) {
       var candidate = urlsToTry[i];
       try {
-        var res = await fetch(API_BASE + candidate.url);
+        var res = await fetchWithTimeout(API_BASE + candidate.url, null, FETCH_TIMEOUT_MS);
         if (!res.ok) continue;
         var det = await res.json();
         if (!det || /Page not found/i.test(det.title || '')) continue;
@@ -476,7 +500,6 @@
         if (bestDetail.synopsis && bestDetail.downloads.length > 0) break;
       } catch (_) {}
     }
-
     if (bestDetail) {
       detailCache.set(cacheKey, bestDetail);
       writePersistentCache('det_' + cacheKey.replace(/[^a-z0-9]+/gi, '_'), bestDetail, TTL_DETAIL_MS);
@@ -496,11 +519,8 @@
   async function probeDownloadSize(url) {
     if (!url || !/^https?:\/\//i.test(url)) return 0;
     if (probedSizes.has(url)) return probedSizes.get(url);
-    var ctrl = new AbortController();
-    var timer = root.setTimeout(function () { ctrl.abort(); }, 3500);
     try {
-      var res = await fetch(url, { method: 'HEAD', signal: ctrl.signal });
-      root.clearTimeout(timer);
+      var res = await fetchWithTimeout(url, { method: 'HEAD' }, 3500);
       if (res.ok) {
         var cl = Number(res.headers.get('content-length') || '0');
         if (isFinite(cl) && cl > 1024) {
@@ -508,9 +528,7 @@
           return cl;
         }
       }
-    } catch (_) {
-      root.clearTimeout(timer);
-    }
+    } catch (_) {}
     probedSizes.set(url, 0);
     return 0;
   }
@@ -535,5 +553,8 @@
     getProbedSize: getProbedSize,
     getCacheStats: getCacheStats,
     clearCatalogCache: clearCatalogCache,
+    getCachedFeedSync: getCachedFeedSync,
+    getCachedChristmasSync: getCachedChristmasSync,
+    getCachedSpotlightSync: getCachedSpotlightSync,
   };
 })(window);

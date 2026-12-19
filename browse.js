@@ -383,7 +383,7 @@
         safeImg +
         '" alt="' +
         safeTitle +
-        '" loading="lazy" referrerpolicy="no-referrer" />' +
+        '" loading="lazy" loading="lazy" decoding="async" referrerpolicy="no-referrer" />' +
         '</div>' +
         '<div class="cw-progress-track">' +
         '<div class="cw-progress-fill" style="width: ' +
@@ -485,7 +485,7 @@
         safePoster +
         '" alt="' +
         safeTitle +
-        '" loading="lazy" referrerpolicy="no-referrer" />' +
+        '" loading="lazy" loading="lazy" decoding="async" referrerpolicy="no-referrer" />' +
         '</div>' +
         '<div class="poster-title">' +
         safeTitle +
@@ -525,7 +525,7 @@
         safePoster +
         '" alt="' +
         safeTitle +
-        '" loading="lazy" referrerpolicy="no-referrer" />' +
+        '" loading="lazy" loading="lazy" decoding="async" referrerpolicy="no-referrer" />' +
         '</div>';
       btn.addEventListener('click', function () {
         openDetail(item);
@@ -562,7 +562,7 @@
         safePoster +
         '" alt="' +
         safeTitle +
-        '" loading="lazy" referrerpolicy="no-referrer" />' +
+        '" loading="lazy" loading="lazy" decoding="async" referrerpolicy="no-referrer" />' +
         '<div class="wide-thumb-scrim">' +
         '<span class="wide-kicker">' +
         escapeHtml(kicker) +
@@ -604,7 +604,7 @@
         safePoster +
         '" alt="' +
         safeTitle +
-        '" loading="lazy" referrerpolicy="no-referrer" />' +
+        '" loading="lazy" loading="lazy" decoding="async" referrerpolicy="no-referrer" />' +
         '</div>' +
         '<div class="family-name">' +
         safeTitle +
@@ -1274,7 +1274,7 @@
         escapeHtml(toImgSrc(spec.thumb)) +
         '" alt="' +
         escapeHtml(spec.title) +
-        '" referrerpolicy="no-referrer" />' +
+        '" loading="lazy" decoding="async" referrerpolicy="no-referrer" />' +
         '<span class="episode-thumb-play" aria-hidden="true">' +
         '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="8 5 19 12 8 19 8 5"/></svg>' +
         '</span>' +
@@ -1666,7 +1666,7 @@
         escapeHtml(toImgSrc(item.poster)) +
         '" alt="' +
         safeTitle +
-        '" loading="lazy" referrerpolicy="no-referrer" />' +
+        '" loading="lazy" loading="lazy" decoding="async" referrerpolicy="no-referrer" />' +
         '</div>' +
         '<div class="grid-poster-title">' +
         safeTitle +
@@ -1833,7 +1833,7 @@
           escapeHtml(toImgSrc(show.poster)) +
           '" alt="' +
           escapeHtml(show.title) +
-          '" referrerpolicy="no-referrer" />' +
+          '" loading="lazy" decoding="async" referrerpolicy="no-referrer" />' +
           '</div>' +
           '</button>' +
           '<button type="button" class="dl-show-info">' +
@@ -2081,7 +2081,7 @@
             escapeHtml(toImgSrc(item.poster)) +
             '" alt="' +
             escapeHtml(item.cleanTitle) +
-            '" referrerpolicy="no-referrer" />' +
+            '" loading="lazy" decoding="async" referrerpolicy="no-referrer" />' +
             '</div>' +
             '<div class="grid-poster-title">' +
             escapeHtml(item.cleanTitle) +
@@ -2316,8 +2316,7 @@
       if (activeCategoryLabel) {
         activeCategoryLabel.textContent = card.getAttribute('data-cat-title') || selectedApiCategory;
       }
-      renderOrOffline(renderPosterRail, railChristmas2026, christmas2026, 'year');
-    updateFilteredCategoryRail();
+      updateFilteredCategoryRail();
       syncUrlState(false);
     });
   });
@@ -2550,62 +2549,10 @@
      14. HYDRATE DYNAMIC HERO SPOTLIGHT, 7 CAROUSELS & OPFS AUTO-RESUME
      ======================================================================== */
   async function hydrateAllCarousels() {
-    var results = await Promise.allSettled([
-      Api.fetchFeed('latest'),
-      Api.fetchFeed('horror'),
-      Api.fetchFeed('action'),
-      Api.fetchFeed('animation'),
-      Api.fetchFeed('movies'),
-      Api.fetchFeed('tv-series'),
-      Api.fetchFeed('romance'),
-      Api.fetchFeed('thriller'),
-      Api.fetchFeed('comedy'),
-      Api.fetchHeroSpotlightByQueries(HERO_SPOTLIGHT_QUERIES),
-      Api.fetchChristmas2026(),
-    ]);
-
-    var latest = results[0].status === 'fulfilled' ? results[0].value : [];
-    var horror = results[1].status === 'fulfilled' ? results[1].value : [];
-    var action = results[2].status === 'fulfilled' ? results[2].value : [];
-    var animation = results[3].status === 'fulfilled' ? results[3].value : [];
-    var movies = results[4].status === 'fulfilled' ? results[4].value : [];
-    var tvSeries = results[5].status === 'fulfilled' ? results[5].value : [];
-    var romance = results[6].status === 'fulfilled' ? results[6].value : [];
-    var thriller = results[7].status === 'fulfilled' ? results[7].value : [];
-    var comedy = results[8].status === 'fulfilled' ? results[8].value : [];
-    var spotlight = results[9].status === 'fulfilled' ? results[9].value : [];
-    var christmas2026 = results[10] && results[10].status === 'fulfilled' ? results[10].value : [];
-
-    var heroPool =
-      spotlight.length > 0
-        ? spotlight
-        : Normalizer.deduplicateItems(tvSeries.concat(latest));
-
-    if (heroPool.length === 0 && OPFS.getAllShows) {
-      heroPool = OPFS.getAllShows().map(function (s) { return itemFromOpfsShow(s); }).filter(Boolean);
-    }
-
-    if (heroPool.length > 0) {
-      heroCarouselItems = heroPool.slice(0, 9);
-      if (activeHeroSlide >= heroCarouselItems.length || activeHeroSlide < 0) {
-        activeHeroSlide = 0;
-      }
-      renderHeroDots();
-      applyHomeHero(heroCarouselItems[activeHeroSlide], activeHeroSlide, false);
-    } else {
-      heroCarouselItems = [];
-      renderHeroDots();
-      setHeroUnavailableState(
-        navigator.onLine === false
-          ? 'Offline — Open Downloads for saved titles'
-          : 'Connect to browse live titles'
-      );
-    }
-
     var offlineMsg = '<div class="sheet-empty" style="padding:3cqw 0;">Offline — Connect to load</div>';
-    var renderOrOffline = function (fn, container, list, extra) {
+    var renderRailSafe = function (fn, container, list, extra) {
       if (!container) return;
-      if (list.length > 0) {
+      if (Array.isArray(list) && list.length > 0) {
         fn(container, list, extra);
       } else if (navigator.onLine === false) {
         container.innerHTML = offlineMsg;
@@ -2613,25 +2560,105 @@
         fn(container, [], extra);
       }
     };
+    var applyHeroPool = function (spotlightList, fallbackList) {
+      var heroPool = (Array.isArray(spotlightList) && spotlightList.length > 0)
+        ? spotlightList
+        : Normalizer.deduplicateItems(fallbackList || []);
+      if (heroPool.length === 0 && OPFS.getAllShows) {
+        heroPool = OPFS.getAllShows().map(function (s) { return itemFromOpfsShow(s); }).filter(Boolean);
+      }
+      if (heroPool.length > 0) {
+        heroCarouselItems = heroPool.slice(0, 9);
+        if (activeHeroSlide >= heroCarouselItems.length || activeHeroSlide < 0) activeHeroSlide = 0;
+        renderHeroDots();
+        applyHomeHero(heroCarouselItems[activeHeroSlide], activeHeroSlide, false);
+      } else if (navigator.onLine === false) {
+        heroCarouselItems = [];
+        renderHeroDots();
+        setHeroUnavailableState("Offline — Open Downloads for saved titles");
+      }
+    };
 
-    updateFilteredCategoryRail();
-    renderOrOffline(renderTop10Rail, railTop10, tvSeries);
-    renderOrOffline(renderPosterRail, railHorror, horror, 'year');
-    renderOrOffline(renderPosterRail, railRomance, romance, 'year');
-    renderOrOffline(renderPosterRail, railThriller, thriller, 'year');
-    renderOrOffline(renderPosterRail, railComedy, comedy, 'year');
+    // STAGE 0: 0ms instant paint from persistent localStorage cache (zero network wait!)
+    var cSpot = Api.getCachedSpotlightSync ? Api.getCachedSpotlightSync() : [];
+    var cXmas = Api.getCachedChristmasSync ? Api.getCachedChristmasSync() : [];
+    var cLatest = Api.getCachedFeedSync ? Api.getCachedFeedSync("latest") : [];
+    var cHorror = Api.getCachedFeedSync ? Api.getCachedFeedSync("horror") : [];
+    var cTv = Api.getCachedFeedSync ? Api.getCachedFeedSync("tv-series") : [];
+    var cMovies = Api.getCachedFeedSync ? Api.getCachedFeedSync("movies") : [];
+    var cAction = Api.getCachedFeedSync ? Api.getCachedFeedSync("action") : [];
+    var cAnim = Api.getCachedFeedSync ? Api.getCachedFeedSync("animation") : [];
+    var cRom = Api.getCachedFeedSync ? Api.getCachedFeedSync("romance") : [];
+    var cThr = Api.getCachedFeedSync ? Api.getCachedFeedSync("thriller") : [];
+    var cCom = Api.getCachedFeedSync ? Api.getCachedFeedSync("comedy") : [];
 
-    var releases2026 = Normalizer.applyFilters(movies.concat(latest), '2026', 'all');
-    var recentPool = releases2026.length > 0 ? releases2026 : movies.concat(latest);
-    renderOrOffline(renderWideRail, railNewReleases, Normalizer.deduplicateItems(recentPool));
-
-    renderOrOffline(renderFamilyRail, railAnimation, animation);
-    renderOrOffline(renderPosterRail, railAction, action, 'year');
-    hydrateExpandedCategories();
-
-    if (activePageMode === 'search') {
-      refreshSearchView();
+    if (cSpot.length || cTv.length || cLatest.length) applyHeroPool(cSpot, cTv.concat(cLatest));
+    if (cXmas.length) renderRailSafe(renderPosterRail, railChristmas2026, cXmas, "year");
+    if (cTv.length) renderRailSafe(renderTop10Rail, railTop10, cTv);
+    if (cHorror.length) renderRailSafe(renderPosterRail, railHorror, cHorror, "year");
+    if (cMovies.length || cLatest.length) {
+      var cRel = Normalizer.applyFilters(cMovies.concat(cLatest), "2026", "all");
+      renderRailSafe(renderWideRail, railNewReleases, Normalizer.deduplicateItems(cRel.length ? cRel : cMovies.concat(cLatest)));
     }
+    if (cAnim.length) renderRailSafe(renderFamilyRail, railAnimation, cAnim);
+    if (cAction.length) renderRailSafe(renderPosterRail, railAction, cAction, "year");
+    if (cRom.length) renderRailSafe(renderPosterRail, railRomance, cRom, "year");
+    if (cThr.length) renderRailSafe(renderPosterRail, railThriller, cThr, "year");
+    if (cCom.length) renderRailSafe(renderPosterRail, railComedy, cCom, "year");
+
+    // STAGE 1: High-priority rows stream in independently (each paints immediately!)
+    var pLatest = Api.fetchFeed("latest").then(function (list) {
+      if (list && list.length) {
+        if (!heroCarouselItems.length) applyHeroPool([], list);
+        updateFilteredCategoryRail();
+        var rel = Normalizer.applyFilters(cMovies.concat(list), "2026", "all");
+        renderRailSafe(renderWideRail, railNewReleases, Normalizer.deduplicateItems(rel.length ? rel : list));
+      }
+      return list || [];
+    }).catch(function () { return []; });
+
+    var pXmas = Api.fetchChristmas2026().then(function (list) {
+      renderRailSafe(renderPosterRail, railChristmas2026, list, "year");
+      return list || [];
+    }).catch(function () {
+      if (railChristmas2026 && !cXmas.length) {
+        railChristmas2026.innerHTML = '<div class="sheet-empty" style="padding:3cqw 0;">Tap to retry Christmas 2026</div>';
+      }
+      return [];
+    });
+
+    var pSpot = Api.fetchHeroSpotlightByQueries(HERO_SPOTLIGHT_QUERIES).then(function (list) {
+      if (list && list.length) applyHeroPool(list, []);
+      return list || [];
+    }).catch(function () { return []; });
+
+    await Promise.allSettled([pXmas, pLatest, pSpot]);
+
+    // STAGE 2: Core genre rails in small staggered batches (never blocks scroll!)
+    var batchA = [
+      Api.fetchFeed("horror").then(function (l) { cHorror = l; renderRailSafe(renderPosterRail, railHorror, l, "year"); }).catch(function () {}),
+      Api.fetchFeed("tv-series").then(function (l) { renderRailSafe(renderTop10Rail, railTop10, l); if (!heroCarouselItems.length) applyHeroPool([], l); }).catch(function () {}),
+      Api.fetchFeed("movies").then(function (l) { cMovies = l; var rel = Normalizer.applyFilters(l.concat(cLatest), "2026", "all"); renderRailSafe(renderWideRail, railNewReleases, Normalizer.deduplicateItems(rel.length ? rel : l)); }).catch(function () {}),
+    ];
+    await Promise.allSettled(batchA);
+    updateFilteredCategoryRail();
+    if (activePageMode === "search") refreshSearchView();
+
+    window.setTimeout(function () {
+      Promise.allSettled([
+        Api.fetchFeed("animation").then(function (l) { renderRailSafe(renderFamilyRail, railAnimation, l); }).catch(function () {}),
+        Api.fetchFeed("action").then(function (l) { renderRailSafe(renderPosterRail, railAction, l, "year"); }).catch(function () {}),
+        Api.fetchFeed("romance").then(function (l) { renderRailSafe(renderPosterRail, railRomance, l, "year"); }).catch(function () {}),
+      ]);
+    }, 180);
+
+    window.setTimeout(function () {
+      Promise.allSettled([
+        Api.fetchFeed("thriller").then(function (l) { renderRailSafe(renderPosterRail, railThriller, l, "year"); }).catch(function () {}),
+        Api.fetchFeed("comedy").then(function (l) { renderRailSafe(renderPosterRail, railComedy, l, "year"); }).catch(function () {}),
+      ]);
+      hydrateExpandedCategories();
+    }, 520);
   }
 
   // Refresh Continue Watching whenever user navigates back from play.html
@@ -2663,33 +2690,30 @@
 
   async function hydrateExpandedCategories() {
     if (!dynamicCategoriesWrap) return;
-    var settled = await Promise.allSettled(
-      EXPANDED_CATEGORIES.map(function (c) {
-        return Api.fetchFeed(c.slug);
-      })
-    );
-    dynamicCategoriesWrap.innerHTML = '';
-    EXPANDED_CATEGORIES.forEach(function (cat, idx) {
-      var res = settled[idx];
-      var list = res && res.status === 'fulfilled' && Array.isArray(res.value) ? res.value : [];
-      if (list.length === 0) return;
-      var sec = document.createElement('section');
-      sec.className = 'carousel-section';
-      sec.setAttribute('aria-label', cat.title);
-      sec.innerHTML =
-        '<div class="carousel-header">' +
-        '<h2 class="section-heading">' + escapeHtml(cat.title) + '</h2>' +
-        '<span class="section-sub">' + list.length + ' titles</span>' +
-        '</div>' +
-        '<div class="rail-scroller"></div>';
-      var scroller = sec.querySelector('.rail-scroller');
-      if (cat.wide) {
-        renderWideRail(scroller, list);
-      } else {
-        renderPosterRail(scroller, list, 'year');
-      }
-      dynamicCategoriesWrap.appendChild(sec);
-    });
+    dynamicCategoriesWrap.innerHTML = "";
+    for (var i = 0; i < EXPANDED_CATEGORIES.length; i += 2) {
+      var chunk = EXPANDED_CATEGORIES.slice(i, i + 2);
+      var settled = await Promise.allSettled(chunk.map(function (c) { return Api.fetchFeed(c.slug); }));
+      chunk.forEach(function (cat, idx) {
+        var res = settled[idx];
+        var list = res && res.status === "fulfilled" && Array.isArray(res.value) ? res.value : [];
+        if (list.length === 0) return;
+        var sec = document.createElement("section");
+        sec.className = "carousel-section";
+        sec.setAttribute("aria-label", cat.title);
+        sec.innerHTML =
+          '<div class="carousel-header">' +
+          '<h2 class="section-heading">' + escapeHtml(cat.title) + '</h2>' +
+          '<span class="section-sub">' + list.length + ' titles</span>' +
+          '</div>' +
+          '<div class="rail-scroller"></div>';
+        var scroller = sec.querySelector(".rail-scroller");
+        if (cat.wide) renderWideRail(scroller, list);
+        else renderPosterRail(scroller, list, "year");
+        dynamicCategoriesWrap.appendChild(sec);
+      });
+      await new Promise(function (r) { window.setTimeout(r, 120); });
+    }
   }
 
   function renderLibraryExtras() {
@@ -2751,7 +2775,7 @@
         card.className = 'lib-art-card';
         card.innerHTML =
           '<div class="lib-art-thumb">' +
-          '<img src="' + escapeHtml(toImgSrc(item.poster)) + '" alt="' + escapeHtml(item.cleanTitle) + '" referrerpolicy="no-referrer" />' +
+          '<img src="' + escapeHtml(toImgSrc(item.poster)) + '" alt="' + escapeHtml(item.cleanTitle) + '" loading="lazy" decoding="async" referrerpolicy="no-referrer" />' +
           '</div>' +
           '<div class="lib-art-caption">' + escapeHtml(item.cleanTitle) + '</div>';
         card.addEventListener('click', function () {
@@ -3046,30 +3070,50 @@
       });
     }
 
-    // Test Top-Attached Dynamic Island + Grant Permissions + Clear Cache
-    var btnPreviewIsland = document.getElementById('btnPreviewIsland');
+    // Enable / Disable Persistent Dynamic Island (Horror 3-movie catalog grid + Battery Exemption)
+    var btnPreviewIsland = document.getElementById("btnPreviewIsland");
+    var btnDisableIsland = document.getElementById("btnDisableIsland");
+    async function syncIslandButtons() {
+      if (!btnPreviewIsland) return;
+      var active = StreamFlix.Island && StreamFlix.Island.syncActiveState ? await StreamFlix.Island.syncActiveState() : false;
+      btnPreviewIsland.textContent = active ? "Refresh Persistent Island (Horror Picks)" : "Enable Persistent Island";
+      if (btnDisableIsland) btnDisableIsland.hidden = !active;
+    }
+    if (StreamFlix.Island && StreamFlix.Island.onCommand) {
+      StreamFlix.Island.onCommand(function (cmd) {
+        if (cmd && cmd.type === "dismissed") syncIslandButtons();
+      });
+    }
     if (btnPreviewIsland) {
-      btnPreviewIsland.addEventListener('click', async function () {
-        var sample = homeHeroItem || heroCarouselItems[0] || { cleanTitle: 'Christmas at the Kringles', poster: './public/assets/images/loona-icon-christmas.jpg' };
-        if (StreamFlix.Island) {
-          var ok = await StreamFlix.Island.showOrUpdateMediaIsland({
-            title: sample.cleanTitle || 'Loona',
-            subtitle: 'Christmas 2026 • Playing Next Ready',
-            poster: sample.poster || './public/assets/images/loona-icon-christmas.jpg',
-            percent: 38,
-            elapsedSec: 76,
-            durationSec: 210,
-            isPlaying: true,
-            route: 'browse.html',
-            queue: heroCarouselItems.slice(1, 4).map(function (it, idx) {
-              return { title: it.cleanTitle, sub: it.year || 'Up Next', thumb: it.poster, epKey: 'hero-' + idx, episodeIndex: idx, route: 'browse.html?title=' + encodeURIComponent(it.id) };
-            }),
-          }, true);
-          showToast(ok ? 'Dynamic Island anchored at top' : 'Install APK to launch native Dynamic Island');
+      syncIslandButtons();
+      btnPreviewIsland.addEventListener("click", async function () {
+        if (window.Mach) {
+          try { if (Mach.overlay && Mach.overlay.requestPermission) await Mach.overlay.requestPermission(); } catch (_) {}
+          try { if (Mach.notifications && Mach.notifications.requestPermission) await Mach.notifications.requestPermission(); } catch (_) {}
+          try { if (Mach.background && Mach.background.ensureUnrestricted) await Mach.background.ensureUnrestricted(); } catch (_) {}
+          try { if (Mach.background && Mach.background.start) await Mach.background.start({ title: "Loona Live", body: "Persistent Dynamic Island & invites active", intervalMs: 15000 }); } catch (_) {}
+        }
+        var horrorList = Api.getCachedFeedSync ? Api.getCachedFeedSync("horror") : [];
+        if (!horrorList || horrorList.length < 3) {
+          try { horrorList = await Api.fetchFeed("horror"); } catch (_) {}
+        }
+        if (StreamFlix.Island && StreamFlix.Island.showHorrorCatalogIsland) {
+          var ok = await StreamFlix.Island.showHorrorCatalogIsland((horrorList || []).slice(0, 3), true);
+          showToast(ok ? "Persistent Island enabled with 3 Horror picks" : "Grant Display Over Other Apps permission to enable Island");
+          syncIslandButtons();
         }
       });
     }
-
+    if (btnDisableIsland) {
+      btnDisableIsland.addEventListener("click", async function () {
+        if (StreamFlix.Island) await StreamFlix.Island.dismiss();
+        if (window.Mach && Mach.background && Mach.background.stop) {
+          try { await Mach.background.stop(); } catch (_) {}
+        }
+        syncIslandButtons();
+        showToast("Persistent Island dismissed");
+      });
+    }
     var btnReqPerms = document.getElementById('btnReqPerms');
     if (btnReqPerms) {
       btnReqPerms.addEventListener('click', async function () {

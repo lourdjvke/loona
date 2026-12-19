@@ -76,41 +76,69 @@
     return next;
   }
 
+  var PROFILES_LIST_KEY = "sf_profiles_v2";
   function loadProfiles() {
+    try {
+      if (root.localStorage) {
+        var raw = root.localStorage.getItem(PROFILES_LIST_KEY);
+        if (raw) {
+          var arr = JSON.parse(raw);
+          if (Array.isArray(arr) && arr.length > 0) return arr;
+        }
+      }
+    } catch (_) {}
     var viewer = getViewerProfile();
-    return [
-      {
-        id: 'viewer-main',
-        name: viewer.name,
-        avatar: viewer.avatar,
-        bg: '#141414',
-        online: true,
-        peeking: false,
-      },
-    ];
+    if (viewer && viewer.name && viewer.name !== "You") {
+      return [{ id: viewer.profileKey || "viewer-main", name: viewer.name, avatar: viewer.avatar || DEFAULT_AVATAR, bg: "#141414", online: true, peeking: false }];
+    }
+    return [];
   }
-
   function saveProfiles(profiles) {
-    if (Array.isArray(profiles) && profiles[0]) {
-      saveViewerProfile(profiles[0]);
+    var list = Array.isArray(profiles) ? profiles.filter(function (p) { return p && p.name; }) : [];
+    try {
+      if (root.localStorage) {
+        root.localStorage.setItem(PROFILES_LIST_KEY, JSON.stringify(list));
+      }
+    } catch (_) {}
+    if (list.length > 0) {
+      var activeId = getActiveProfileId();
+      var chosen = list.find(function (p) { return p.id === activeId; }) || list[0];
+      saveViewerProfile({ id: chosen.id, name: chosen.name, avatar: chosen.avatar || DEFAULT_AVATAR });
     }
   }
-
   function getActiveProfileId() {
     try {
       if (root.localStorage) {
-        root.localStorage.setItem(ACTIVE_PROFILE_KEY, 'viewer-main');
+        return root.localStorage.getItem(ACTIVE_PROFILE_KEY) || "viewer-main";
       }
     } catch (_) {}
-    return 'viewer-main';
+    return "viewer-main";
   }
-
-  function setActiveProfileId() {
-    return getActiveProfileId();
+  function setActiveProfileId(id) {
+    var clean = String(id || "viewer-main");
+    try {
+      if (root.localStorage) root.localStorage.setItem(ACTIVE_PROFILE_KEY, clean);
+    } catch (_) {}
+    var list = loadProfiles();
+    var hit = list.find(function (p) { return p.id === clean; });
+    if (hit) {
+      try {
+        root.localStorage.setItem(VIEWER_PROFILE_KEY, JSON.stringify({
+          id: hit.id,
+          profileKey: hit.id,
+          name: hit.name,
+          avatar: hit.avatar || DEFAULT_AVATAR,
+          updatedAt: Date.now()
+        }));
+      } catch (_) {}
+    }
+    return clean;
   }
-
   function getProfileAvatar() {
-    return getViewerProfile().avatar || DEFAULT_AVATAR;
+    var list = loadProfiles();
+    var activeId = getActiveProfileId();
+    var hit = list.find(function (p) { return p.id === activeId; });
+    return (hit && hit.avatar) || getViewerProfile().avatar || DEFAULT_AVATAR;
   }
 
   function getLevityEndpoint(docPath) {

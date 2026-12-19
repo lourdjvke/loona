@@ -178,8 +178,8 @@ a {
 
 .home-topbar.is-scrolled {
   background: rgba(6, 6, 6, 0.88);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 
 .phone-stage.is-detail .home-topbar,
@@ -325,8 +325,8 @@ a {
   margin-bottom: 4cqw;
   border-radius: 3.4cqw;
   background: rgba(18, 18, 22, 0.28);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   border: 1px solid rgba(255, 255, 255, 0.06);
   display: flex;
   align-items: center;
@@ -1053,8 +1053,8 @@ a {
   height: 40.6cqw;
   border-radius: 2.8cqw;
   background: rgba(14, 14, 18, 0.26);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   border: 1px solid rgba(255, 255, 255, 0.06);
   display: flex;
   align-items: center;
@@ -1147,8 +1147,8 @@ a {
   height: 18.5cqw;
   border-radius: 2cqw;
   background: rgba(14, 14, 18, 0.28);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   border: 1px solid rgba(255, 255, 255, 0.06);
   display: flex;
   align-items: center;
@@ -1217,8 +1217,8 @@ a {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 
 .glass-settle-loader.is-settled {
@@ -2591,8 +2591,8 @@ a {
   padding: 0 2.6cqw;
   border-radius: 999px;
   background: rgba(24, 24, 28, 0.72);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: #ffffff;
   display: inline-flex;
@@ -3036,4 +3036,21 @@ a {
   font-size: 2.8cqw;
   font-weight: 600;
   flex-shrink: 0;
+}
+
+/* v2.1 Performance & Smoothness */
+.carousel-section {
+  content-visibility: auto;
+  contain-intrinsic-size: 230px;
+}
+.rail-scroller {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  contain: layout style;
+}
+.poster-card img,
+.wide-card img,
+.top10-card img,
+.family-card img {
+  content-visibility: auto;
 }
