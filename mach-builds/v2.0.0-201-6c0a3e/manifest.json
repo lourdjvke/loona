@@ -1,0 +1,20 @@
+{
+  "jobId": "mach_1797691275090_6c0a3e",
+  "slug": "loona",
+  "appName": "Loona",
+  "packageName": "com.lourdjvke.loona",
+  "versionName": "2.0.0",
+  "versionCode": 201,
+  "branch": "main",
+  "repo": "lourdjvke/loona",
+  "repoFolder": "mach-builds/v2.0.0-201-6c0a3e",
+  "apkUrl": "https://apps.getmach.cloud/api/jobs/mach_1797691275090_6c0a3e/download?type=apk",
+  "zipUrl": "https://apps.getmach.cloud/api/jobs/mach_1797691275090_6c0a3e/download?type=zip",
+  "installUrl": "https://apps.getmach.cloud/i/mach_1797691275090_6c0a3e",
+  "qrCodeUrl": "https://apps.getmach.cloud/api/jobs/mach_1797691275090_6c0a3e/qr",
+  "apkSize": 6799925,
+  "zipSize": 26410612,
+  "createdAt": "2026-12-19T14:41:15.090Z",
+  "updatedAt": "2026-12-19T14:42:16.350Z",
+  "archivedAt": "2026-12-19T14:42:16.882Z"
+}
