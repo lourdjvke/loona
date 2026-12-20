@@ -171,12 +171,16 @@
         initialLandscape: rawQs.get('wpLand') === '1',
         initialVol: rawQs.get('wpVol') !== null ? Number(rawQs.get('wpVol')) : null,
         initialBright: rawQs.get('wpBright') !== null ? Number(rawQs.get('wpBright')) : null,
+        initialFit: rawQs.get('wpFit') !== null ? Number(rawQs.get('wpFit')) : null,
+        initialSpeed: rawQs.get('wpSpeed') !== null ? Number(rawQs.get('wpSpeed')) : null,
       }
     : null;
   var lastRemoteSyncAppliedAt = 0;
   var receivedFirstRemoteSync = false;
   var guestTriedLanFallback = false;
+  var triedLocalLoopbackFallback = false;
   var activePatchedLanKey = '';
+  var lastAutoSwitchEpKey = '';
 
   var cachedDownloads =
     (currentItem._seasonDownloads && currentItem._seasonDownloads[currentSeason]) || [];
@@ -202,12 +206,43 @@
     }
   }
 
-  function applyFitMode(idx) {
-    playbackState.fitIndex = idx % FIT_MODES.length;
+  function applyFitMode(idx, fromRemote) {
+    var count = FIT_MODES.length;
+    playbackState.fitIndex = ((Number(idx) || 0) % count + count) % count;
     var mode = FIT_MODES[playbackState.fitIndex];
     if (playVideo) playVideo.style.objectFit = mode.key;
     if (playPosterBackdrop) playPosterBackdrop.style.objectFit = mode.key;
     if (playFitLabel) playFitLabel.textContent = mode.label;
+    if (!fromRemote && typeof broadcastWatchSync === 'function') {
+      broadcastWatchSync({ event: 'fit', fitIndex: playbackState.fitIndex });
+    }
+  }
+
+  function applyPlaybackSpeed(nextSpeed, opts) {
+    var o = opts || {};
+    var spd = Number(nextSpeed);
+    if (!isFinite(spd) || spd < 0.25 || spd > 4) spd = 1;
+    if (o.tempHold) {
+      if (playVideo) playVideo.playbackRate = spd;
+      if (speedHudBadge) {
+        speedHudBadge.classList.toggle('is-visible', spd > 1.01);
+        var hudSpan = speedHudBadge.querySelector('span');
+        if (hudSpan && spd > 1.01) hudSpan.textContent = spd + '×';
+      }
+    } else {
+      playbackState.speed = spd;
+      if (playVideo) playVideo.playbackRate = spd;
+      if (playSpeedBtn) playSpeedBtn.textContent = spd + 'x';
+      if (playFsSpeedLabel) playFsSpeedLabel.textContent = 'Speed (' + spd + 'x)';
+      if (!o.keepHud && speedHudBadge) speedHudBadge.classList.remove('is-visible');
+    }
+    if (!o.fromRemote && typeof broadcastWatchSync === 'function') {
+      broadcastWatchSync({
+        event: o.tempHold ? 'speed_hold' : 'speed',
+        speed: spd,
+        speedHold: Boolean(o.tempHold && spd > 1.01),
+      });
+    }
   }
 
   function isMachNativeApk() {
@@ -670,6 +705,8 @@
         playbackState.activeBlobUrl = null;
       }
 
+      triedLocalLoopbackFallback = false;
+      guestTriedLanFallback = false;
       var opfsBlob = await OPFS.getPlayableBlobUrl(currentItem, spec.epKey, {
         item: currentItem,
         epKey: currentEpKey || spec.epKey,
@@ -678,6 +715,22 @@
         episodeIndex: spec.episodeIndex,
         streamUrl: streamUrl || spec.streamUrl || '',
       });
+      if (!opfsBlob && OPFS.getPlayableLanLoopbackUrl) {
+        try {
+          var lbInit = await OPFS.getPlayableLanLoopbackUrl(currentItem, spec.epKey, {
+            item: currentItem,
+            epKey: currentEpKey || spec.epKey,
+            season: spec.season,
+            episodeNumber: spec.episodeNumber,
+            episodeIndex: spec.episodeIndex,
+            streamUrl: streamUrl || spec.streamUrl || '',
+          });
+          if (lbInit) {
+            opfsBlob = lbInit;
+            triedLocalLoopbackFallback = true;
+          }
+        } catch (_) {}
+      }
 
       var remoteOrLocalUrl = streamUrl || spec.streamUrl || '';
       var isLocalPrecachedAsset =
@@ -688,8 +741,8 @@
       var resolvedSrc = '';
       if (opfsBlob) {
         resolvedSrc = opfsBlob;
-        playbackState.activeBlobUrl = opfsBlob;
-        showToast('Playing offline copy from OPFS');
+        if (opfsBlob.indexOf('blob:') === 0) playbackState.activeBlobUrl = opfsBlob;
+        showToast('Playing offline copy');
       } else if (watchPartyParams && watchPartyParams.hostIp && watchPartyParams.mediaPort && watchPartyParams.mediaId && (isOfflineNow || !remoteOrLocalUrl || guestTriedLanFallback)) {
         resolvedSrc = StreamFlix.WifiSync
           ? StreamFlix.WifiSync.resolvePeerLanStreamUrl(watchPartyParams.hostIp, watchPartyParams.mediaPort, watchPartyParams.mediaId)
@@ -778,7 +831,29 @@
         dismissPlayerLoader();
       };
 
-      activeVideoErrorHandler = function () {
+      activeVideoErrorHandler = async function () {
+        // Fallback 1: instant RandomAccessFile HTTP 206 loopback for local Android downloads
+        if (!triedLocalLoopbackFallback && OPFS.getPlayableLanLoopbackUrl) {
+          triedLocalLoopbackFallback = true;
+          try {
+            var specErr = getActiveSpec();
+            var lbUrl = await OPFS.getPlayableLanLoopbackUrl(currentItem, specErr ? specErr.epKey : currentEpKey, {
+              item: currentItem,
+              epKey: currentEpKey || (specErr ? specErr.epKey : ''),
+              season: specErr ? specErr.season : currentSeason,
+              episodeNumber: specErr ? specErr.episodeNumber : currentEpNum,
+              episodeIndex: specErr ? specErr.episodeIndex : currentEpIndex,
+              streamUrl: playbackState.activeStreamUrl || (specErr && specErr.streamUrl) || '',
+            });
+            if (lbUrl && playVideo.src !== lbUrl) {
+              showToast('Playing offline via LAN loopback…');
+              playVideo.src = lbUrl;
+              playVideo.load();
+              return;
+            }
+          } catch (_) {}
+        }
+        // Fallback 2: Watch Party / Shared Download direct host LAN stream
         if (!guestTriedLanFallback && watchPartyParams && watchPartyParams.hostIp && watchPartyParams.mediaPort && watchPartyParams.mediaId && StreamFlix.WifiSync) {
           guestTriedLanFallback = true;
           var lanFallback = StreamFlix.WifiSync.resolvePeerLanStreamUrl(watchPartyParams.hostIp, watchPartyParams.mediaPort, watchPartyParams.mediaId);
@@ -1137,21 +1212,45 @@
     });
   }
 
-  function currentEpisodeSwitch(spec) {
+  async function currentEpisodeSwitch(spec, opts) {
+    var o = opts || {};
+    if (!spec) return;
     currentSeason = spec.season;
     currentEpIndex = spec.episodeIndex;
     currentEpKey = spec.epKey;
     currentEpNum = spec.episodeNumber;
     hasExplicitEpSelection = true;
+    lastAutoSwitchEpKey = spec.epKey || '';
     watchMap = Storage.loadWatchMap(profileKey);
     var rec = watchMap[currentItem.id];
     var epPct =
       (rec && rec.episodes && rec.episodes['s' + currentSeason + '-e' + currentEpIndex]) || 0;
-    playbackState.percent = clampPercent(epPct >= 99 ? 0 : epPct);
+    playbackState.percent = o.restart ? 0 : clampPercent(epPct >= 99 ? 0 : epPct);
     playbackState.activeStreamUrl = spec.streamUrl || '';
-    loadStreamIntoVideo(spec.streamUrl);
+    await loadStreamIntoVideo(spec.streamUrl);
     updateDownloadButtonUI();
     persistProgress();
+    if (!o.fromRemote && typeof broadcastWatchSync === 'function') {
+      var lanInfo = null;
+      if (StreamFlix.WifiSync && StreamFlix.WifiSync.ensureMediaExposedForInvite) {
+        try { lanInfo = await StreamFlix.WifiSync.ensureMediaExposedForInvite(currentItem, spec); } catch (_) {}
+      }
+      broadcastWatchSync({
+        event: 'episode',
+        forcePatch: true,
+        epKey: spec.epKey,
+        season: spec.season,
+        episodeIndex: spec.episodeIndex,
+        episodeNumber: spec.episodeNumber,
+        streamUrl: spec.streamUrl || '',
+        mediaPort: lanInfo && lanInfo.port ? Number(lanInfo.port) : 0,
+        mediaId: lanInfo && lanInfo.id ? String(lanInfo.id) : '',
+        hostIp: lanInfo && lanInfo.ipAddress ? lanInfo.ipAddress : '',
+        currentTimeSec: 0,
+        percent: 0,
+        isPlaying: true,
+      });
+    }
   }
 
   /* Video Events & Reliable Tap Controls */
@@ -1172,6 +1271,20 @@
       playbackState.isPlaying = false;
       persistProgress();
       renderTimelineUI();
+      var specs = buildSpecs(currentItem, cachedDownloads);
+      var active = getActiveSpec();
+      var curIdx = specs.indexOf(active);
+      if (curIdx < 0 && active) {
+        curIdx = specs.findIndex(function (s) { return s.epKey === active.epKey; });
+      }
+      if (currentItem.mediaType === 'series' && curIdx >= 0 && curIdx + 1 < specs.length) {
+        var nextSpec = specs[curIdx + 1];
+        showToast('Up Next · ' + (nextSpec.shortCode || nextSpec.title));
+        window.setTimeout(function () {
+          currentEpisodeSwitch(nextSpec, { restart: true });
+        }, 420);
+        return;
+      }
       showToast('Finished ' + currentItem.cleanTitle);
     });
   }
@@ -1293,9 +1406,8 @@
         if (pointerMoved || swipeGesture) return;
         isLongPressActive = true;
         speedBeforeLongPress = (playVideo && playVideo.playbackRate) || playbackState.speed || 1;
-        if (playVideo) playVideo.playbackRate = 2.0;
-        if (speedHudBadge) speedHudBadge.classList.add('is-visible');
-      }, 340);
+        applyPlaybackSpeed(2.0, { tempHold: true, fromRemote: false });
+      }, 320);
     });
 
     cinemaPlayer.addEventListener('pointermove', function (e) {
@@ -1357,8 +1469,7 @@
 
       if (isLongPressActive) {
         isLongPressActive = false;
-        if (playVideo) playVideo.playbackRate = speedBeforeLongPress;
-        if (speedHudBadge) speedHudBadge.classList.remove('is-visible');
+        applyPlaybackSpeed(speedBeforeLongPress, { tempHold: true, fromRemote: false });
         return;
       }
 
@@ -1380,10 +1491,10 @@
         lastTapTime = 0;
 
         if (tapX < rect.width * 0.45) {
-          seekSeconds(-10);
+          seekSeconds(-10, 'dt_back');
           triggerDoubleTapAnimation('left');
         } else if (tapX > rect.width * 0.55) {
-          seekSeconds(10);
+          seekSeconds(10, 'dt_fwd');
           triggerDoubleTapAnimation('right');
         } else {
           if (cinemaPlayer.classList.contains('is-controls-hidden')) {
@@ -1437,7 +1548,7 @@
     });
   }
 
-  function seekSeconds(deltaSec) {
+  function seekSeconds(deltaSec, syncTag) {
     if (playbackState.isNativeVideoActive && playVideo && isFinite(playVideo.duration)) {
       var next = Math.max(0, Math.min(playVideo.duration, playVideo.currentTime + deltaSec));
       playVideo.currentTime = next;
@@ -1450,6 +1561,13 @@
     renderTimelineUI();
     persistProgress();
     showControlsAndScheduleHide();
+    if (typeof broadcastWatchSync === 'function') {
+      broadcastWatchSync({
+        event: syncTag || 'seek',
+        deltaSec: deltaSec,
+        forceTime: true,
+      });
+    }
   }
 
   if (playRewindBtn) {
@@ -1483,10 +1601,7 @@
     if (e) e.stopPropagation();
     var speeds = [1, 1.25, 1.5, 2];
     var idx = (speeds.indexOf(playbackState.speed) + 1) % speeds.length;
-    playbackState.speed = speeds[idx];
-    if (playVideo) playVideo.playbackRate = playbackState.speed;
-    if (playSpeedBtn) playSpeedBtn.textContent = playbackState.speed + 'x';
-    if (playFsSpeedLabel) playFsSpeedLabel.textContent = 'Speed (' + playbackState.speed + 'x)';
+    applyPlaybackSpeed(speeds[idx], { tempHold: false, fromRemote: false });
     showControlsAndScheduleHide();
   }
 
@@ -1496,7 +1611,7 @@
   if (playFitBtn) {
     playFitBtn.addEventListener('click', function (e) {
       e.stopPropagation();
-      applyFitMode(playbackState.fitIndex + 1);
+      applyFitMode(playbackState.fitIndex + 1, false);
       var mode = FIT_MODES[playbackState.fitIndex];
       showToast('Video Mode: ' + mode.label);
       showControlsAndScheduleHide();
@@ -1798,7 +1913,7 @@
     var snap = StreamFlix.WifiSync.getSnapshot();
     var isWatchActive = Boolean(watchPartyParams || snap.activeSession);
     if (!isWatchActive) return;
-    if (Date.now() - lastRemoteSyncAppliedAt < 450) return;
+    if (Date.now() - lastRemoteSyncAppliedAt < 260) return;
     var spec = getActiveSpec();
     StreamFlix.WifiSync.broadcastPlaybackState(
       Object.assign(
@@ -1811,6 +1926,8 @@
           currentTimeSec: playVideo && isFinite(playVideo.currentTime) ? playVideo.currentTime : 0,
           percent: playbackState.percent,
           isLandscape: isVideoInLandscapeMode(),
+          fitIndex: playbackState.fitIndex,
+          speed: (playVideo && playVideo.playbackRate) || playbackState.speed || 1,
         },
         extra || {}
       )
@@ -1877,6 +1994,8 @@
             isLandscape: isVideoInLandscapeMode(),
             volumePct: currentVolumePct,
             brightnessPct: currentBrightnessPct,
+            fitIndex: playbackState.fitIndex,
+            speed: playbackState.speed,
           });
           if (invRes && invRes.ok) {
             btn.textContent = 'Sent ✓';
@@ -1980,6 +2099,17 @@
         if (typeof watchPartyParams.initialBright === 'number' && isFinite(watchPartyParams.initialBright)) {
           applyBrightnessPct(watchPartyParams.initialBright, true);
         }
+        if (typeof watchPartyParams.initialFit === 'number' && isFinite(watchPartyParams.initialFit)) {
+          applyFitMode(watchPartyParams.initialFit, true);
+        }
+        if (typeof watchPartyParams.initialSpeed === 'number' && isFinite(watchPartyParams.initialSpeed)) {
+          applyPlaybackSpeed(watchPartyParams.initialSpeed, { tempHold: false, fromRemote: true });
+        }
+        try {
+          if (window.Mach && Mach.background && Mach.background.start) {
+            Mach.background.start({ title: 'Loona · Watch Sync', body: 'Synced with ' + (watchPartyParams.hostName || 'Host'), intervalMs: 15000 });
+          }
+        } catch (_) {}
         showToast('Syncing with ' + (watchPartyParams.hostName || 'Host') + '…');
         var fireJoinAck = function () {
           StreamFlix.WifiSync.sendJoinAck(watchPartyParams.hostIp, watchPartyParams.hostPort, watchPartyParams.sessionId);
@@ -2014,13 +2144,35 @@
             isLandscape: isVideoInLandscapeMode(),
             volumePct: currentVolumePct,
             brightnessPct: currentBrightnessPct,
+            fitIndex: playbackState.fitIndex,
+            speed: (playVideo && playVideo.playbackRate) || playbackState.speed || 1,
           });
           return;
         }
 
-        // GUEST/PEER: apply live stream patch + orientation + volume + brightness + timeline + play/pause
+        // GUEST/PEER: apply live stream patch + episode + fit + speed/2x + double-tap + orientation + vol/bright + transit-compensated timeline
         receivedFirstRemoteSync = true;
         lastRemoteSyncAppliedAt = Date.now();
+
+        if (msg.event === 'episode' && msg.epKey && msg.epKey !== currentEpKey && msg.epKey !== lastAutoSwitchEpKey) {
+          var specsAll = buildSpecs(currentItem, cachedDownloads);
+          var matchSpec = specsAll.find(function (s) { return s.epKey === msg.epKey; });
+          if (matchSpec) {
+            showToast('Host switched to ' + (matchSpec.shortCode || matchSpec.title));
+            currentEpisodeSwitch(matchSpec, { fromRemote: true, restart: true });
+            return;
+          }
+        }
+        if (typeof msg.fitIndex === 'number' && isFinite(msg.fitIndex) && msg.fitIndex !== playbackState.fitIndex) {
+          applyFitMode(msg.fitIndex, true);
+        }
+        if (msg.event === 'speed_hold' && typeof msg.speed === 'number') {
+          applyPlaybackSpeed(msg.speed, { tempHold: true, fromRemote: true });
+        } else if (typeof msg.speed === 'number' && isFinite(msg.speed) && !msg.speedHold && Math.abs((playbackState.speed || 1) - msg.speed) > 0.05) {
+          applyPlaybackSpeed(msg.speed, { tempHold: false, fromRemote: true });
+        }
+        if (msg.event === 'dt_back') triggerDoubleTapAnimation('left');
+        if (msg.event === 'dt_fwd') triggerDoubleTapAnimation('right');
 
         if (msg.mediaPort && msg.mediaId && (msg.hostIp || msg.fromIp)) {
           var peerHostIp = msg.hostIp || msg.fromIp;
@@ -2065,13 +2217,19 @@
           applyBrightnessPct(msg.brightnessPct, true);
         }
         if (playVideo && typeof msg.currentTimeSec === 'number' && isFinite(msg.currentTimeSec)) {
+          var transitSec = (typeof msg.transitMs === 'number' && isFinite(msg.transitMs) && msg.transitMs > 0)
+            ? Math.min(1.5, msg.transitMs / 1000)
+            : 0;
+          var targetRate = (typeof msg.speed === 'number' && isFinite(msg.speed)) ? msg.speed : 1;
+          var targetTime = msg.currentTimeSec + (msg.isPlaying ? transitSec * targetRate : 0);
           if (isFinite(playVideo.duration) && playVideo.duration > 1) {
-            if (Math.abs((playVideo.currentTime || 0) - msg.currentTimeSec) > 1.2) {
-              playVideo.currentTime = Math.min(playVideo.duration - 0.5, msg.currentTimeSec);
+            var driftThreshold = msg.forceTime ? 0.35 : 0.75;
+            if (Math.abs((playVideo.currentTime || 0) - targetTime) > driftThreshold) {
+              playVideo.currentTime = Math.max(0, Math.min(playVideo.duration - 0.4, targetTime));
               playbackState.percent = clampPercent((playVideo.currentTime / playVideo.duration) * 100);
             }
           } else if (watchPartyParams) {
-            watchPartyParams.initialTimeSec = msg.currentTimeSec;
+            watchPartyParams.initialTimeSec = targetTime;
           }
         }
         if (typeof msg.isPlaying === 'boolean') {
@@ -2124,7 +2282,9 @@
           isLandscape: isVideoInLandscapeMode(),
           volumePct: currentVolumePct,
           brightnessPct: currentBrightnessPct,
-        });
+            fitIndex: playbackState.fitIndex,
+            speed: playbackState.speed,
+          });
         showToast(bcRes && bcRes.ok ? 'Sent Watch Invite to nearby Loona peers' : 'Connect to Wi-Fi to broadcast invites');
       });
     }

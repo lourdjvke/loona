@@ -51,6 +51,10 @@
         if (!ep) continue;
         if (tid && ep.nativeTaskId === tid) return { show: s, rec: ep };
         if (tFile && ep.nativeFileName && ep.nativeFileName === tFile) return { show: s, rec: ep };
+        if (tFile) {
+          var expected = safeSegment(s.showId) + '_' + safeSegment(ep.epKey) + '.mp4';
+          if (tFile === expected) return { show: s, rec: ep };
+        }
       }
     }
     return null;
@@ -71,11 +75,23 @@
 
     var st = String(task.status || eventKind || '').toLowerCase();
     if (st === 'completed' || st === 'done') {
+      var doneBytes = Number(task.bytesDownloaded || task.bytesWritten || task.totalBytes || rec.bytesWritten || 0);
+      if (doneBytes > 0 && doneBytes < 4096) {
+        rec.status = 'waiting';
+        rec.lastError = 'Downloaded file appears incomplete or invalid';
+        rec.updatedAt = Date.now();
+        notify(true);
+        return true;
+      }
       rec.status = 'completed';
       rec.percent = 100;
       rec.mode = 'mach-native';
       if (!rec.totalBytes && rec.bytesWritten) rec.totalBytes = rec.bytesWritten;
       if (!rec.bytesWritten && rec.totalBytes) rec.bytesWritten = rec.totalBytes;
+      var mRef = rec.nativeUri || rec.nativePath || '';
+      if (mRef && root.location && root.location.origin && /^https?:/i.test(root.location.origin)) {
+        rec.nativeStreamUrl = root.location.origin + '/__mach_media__?uri=' + encodeURIComponent(mRef);
+      }
       rec.userPaused = false;
     } else if (st === 'paused') {
       rec.status = 'paused';
@@ -115,13 +131,22 @@
   }
 
   async function reconcileNativeDownloadsQueue() {
-    if (!hasMachDownloads() || typeof root.Mach.downloads.getQueue !== 'function') return;
+    if (!hasMachDownloads() || typeof root.Mach.downloads.getQueue !== 'function') return [];
     attachNativeDownloadListeners();
     try {
       var q = await root.Mach.downloads.getQueue();
-      var list = Array.isArray(q) ? q : (q && Array.isArray(q.tasks) ? q.tasks : []);
+      var list = Array.isArray(q)
+        ? q
+        : (q && Array.isArray(q.items)
+            ? q.items
+            : (q && Array.isArray(q.tasks)
+                ? q.tasks
+                : (q && Array.isArray(q.downloads) ? q.downloads : [])));
       list.forEach(function (t) { applyNativeTaskToRecord(t); });
-    } catch (_) {}
+      return list;
+    } catch (_) {
+      return [];
+    }
   }
   var activeQueue = [];
   var isProcessing = false;
@@ -1179,12 +1204,19 @@
     if (rec && rec.mode === 'opfs-package') {
       return null;
     }
-    if (rec && rec.status === 'completed' && (rec.nativeStreamUrl || rec.nativeUri || rec.nativePath)) {
-      if (rec.nativeStreamUrl) return rec.nativeStreamUrl;
+    if (hasMachDownloads() && (!rec || rec.status !== 'completed' || (!rec.nativeUri && !rec.nativePath && !rec.nativeStreamUrl))) {
+      await reconcileNativeDownloadsQueue();
+      resolved = resolveEpisodeRecord(query, Object.assign({ epKey: epKey }, o));
+      show = resolved && resolved.show;
+      rec = resolved && resolved.rec;
+      matchedEpKey = (resolved && resolved.epKey) || matchedEpKey;
+    }
+    if (rec && rec.status === 'completed' && (rec.nativeUri || rec.nativePath || rec.nativeStreamUrl)) {
       var mediaRef = rec.nativeUri || rec.nativePath;
-      if (mediaRef) {
+      if (mediaRef && root.location && root.location.origin && /^https?:/i.test(root.location.origin)) {
         return root.location.origin + '/__mach_media__?uri=' + encodeURIComponent(mediaRef);
       }
+      if (rec.nativeStreamUrl) return rec.nativeStreamUrl;
     }
 
     if (rec && rec.mode === 'idb-video' && StreamFlix.IndexedDB) {
@@ -1428,6 +1460,69 @@
     root.setTimeout(bootstrapAutoInit, 0);
   }
 
+  async function getPlayableLanLoopbackUrl(showOrQuery, epKey, opts) {
+    await ready();
+    if (!root.Mach || !root.Mach.wifi || typeof root.Mach.wifi.exposeMedia !== 'function') return '';
+    var share = getHostShareSource(showOrQuery, epKey, opts);
+    if (!share || !share.uri) {
+      await reconcileNativeDownloadsQueue();
+      share = getHostShareSource(showOrQuery, epKey, opts);
+    }
+    if (!share || !share.uri) return '';
+    var resolved = resolveEpisodeRecord(showOrQuery, Object.assign({ epKey: epKey }, opts || {}));
+    var sId = (resolved && resolved.show && resolved.show.showId) || 'loona';
+    var eId = (resolved && resolved.epKey) || epKey || 'movie';
+    var cleanId = (sId + '_' + eId).replace(/[^a-zA-Z0-9._-]/g, '_');
+    try {
+      var res = await root.Mach.wifi.exposeMedia({
+        uriOrPath: share.uri,
+        id: cleanId,
+        mimeType: 'video/mp4',
+        title: (resolved && resolved.rec && resolved.rec.title) || 'Loona Offline',
+      });
+      if (res && res.ok !== false && res.port && (res.id || res.mediaId)) {
+        var rawLocal = 'http://127.0.0.1:' + Number(res.port) + '/media/' + encodeURIComponent(String(res.id || res.mediaId));
+        if (typeof root.Mach.wifi.getLanProxyUrl === 'function') {
+          return root.Mach.wifi.getLanProxyUrl(rawLocal);
+        }
+        return rawLocal;
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  function getCompletedLocalCatalog() {
+    var out = [];
+    Object.values(db).forEach(function (show) {
+      if (!show || !show.episodes) return;
+      Object.values(show.episodes).forEach(function (ep) {
+        if (!ep || ep.status !== 'completed' || ep.mode === 'opfs-package') return;
+        var uri = ep.nativeUri || ep.nativePath || '';
+        if (!uri) return;
+        out.push({
+          showId: show.showId,
+          title: show.title || ep.title || 'Movie',
+          epKey: ep.epKey || 'movie',
+          epLabel: ep.isMovie ? 'Full Movie' : (ep.label || 'S' + (ep.season || 1) + ' • E' + (ep.episodeNumber || 1)),
+          epTitle: ep.title || show.title || 'Episode',
+          isMovie: Boolean(ep.isMovie),
+          mediaType: show.mediaType || (ep.isMovie ? 'movie' : 'series'),
+          season: Number(ep.season) || 1,
+          episodeNumber: Number(ep.episodeNumber) || 1,
+          episodeIndex: Number(ep.episodeIndex) || 0,
+          year: show.year || null,
+          poster: show.poster || '',
+          bg: show.bg || show.poster || '',
+          url: show.url || '',
+          bytes: Number(ep.bytesWritten || ep.totalBytes || 0),
+          mimeType: 'video/mp4',
+          uri: uri,
+        });
+      });
+    });
+    return out;
+  }
+
   function getHostShareSource(showOrQuery, epKey, opts) {
     var resolved = resolveEpisodeRecord(showOrQuery, Object.assign({ epKey: epKey }, opts || {}));
     var rec = resolved && resolved.rec;
@@ -1445,6 +1540,9 @@
 
   StreamFlix.OPFS = {
     getHostShareSource: getHostShareSource,
+    getPlayableLanLoopbackUrl: getPlayableLanLoopbackUrl,
+    getCompletedLocalCatalog: getCompletedLocalCatalog,
+    reconcileNativeDownloadsQueue: reconcileNativeDownloadsQueue,
     init: init,
     ready: ready,
     subscribe: subscribe,

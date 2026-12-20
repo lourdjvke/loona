@@ -624,8 +624,53 @@
 
               <!-- Collapsible Setting & Library Panels -->
               <div class="lib-panel" id="libPanelDownloads">
-                <div class="lib-panel-title">Offline Downloads</div>
+                <div class="lib-panel-head-row" id="downloadsListHead">
+                  <span class="lib-panel-title">Offline Downloads</span>
+                  <span class="lib-share-pill-wrap">
+                    <label class="loona-toggle" aria-label="Share downloads over Wi-Fi">
+                      <input type="checkbox" id="dlShareDownloadsToggle" />
+                      <span class="loona-toggle-track"><span class="loona-toggle-thumb"></span></span>
+                    </label>
+                  </span>
+                </div>
+                <div class="share-dl-row" id="dlShareStatusRow">
+                  <div class="share-dl-copy">
+                    <div class="share-dl-title">Shared Downloads over Wi-Fi</div>
+                    <div class="share-dl-sub" id="dlShareStatusSub">Off · Only this device can watch</div>
+                  </div>
+                </div>
                 <div class="downloads-list" id="downloadsList"></div>
+
+                <!-- Separate full subview for downloaded series episodes (replaces inline accordion) -->
+                <div class="dl-detail-view" id="dlShowDetailView" hidden>
+                  <div class="dl-detail-topbar">
+                    <button type="button" class="dl-detail-back" id="dlDetailBackBtn" aria-label="Back to downloads">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 18l-6-6 6-6"/></svg>
+                      <span>Downloads</span>
+                    </button>
+                    <button type="button" class="dl-detail-delall" id="dlDetailDelAllBtn">Delete All</button>
+                  </div>
+                  <div class="dl-detail-hero">
+                    <div class="dl-detail-poster">
+                      <img id="dlDetailPosterImg" src="./public/assets/images/loona-icon-christmas.jpg" alt="" />
+                    </div>
+                    <div class="dl-detail-meta">
+                      <div class="dl-detail-title" id="dlDetailTitle">Series Title</div>
+                      <div class="dl-detail-sub" id="dlDetailStats">0 Episodes • 0 MB offline</div>
+                    </div>
+                  </div>
+                  <div class="dl-detail-eps" id="dlDetailEpisodesList"></div>
+                </div>
+
+                <!-- Shared on Wi-Fi catalog (zero internet playback from nearby peers) -->
+                <div class="shared-wifi-section" id="dlSharedWifiSection">
+                  <div class="lib-panel-head-row">
+                    <span class="lib-panel-title">Shared on Wi-Fi</span>
+                    <button type="button" class="lib-chip-btn" id="dlRefreshSharedBtn">Refresh</button>
+                  </div>
+                  <p class="lib-panel-sub" id="dlSharedWifiHint">Stream friends' offline downloads with no data needed</p>
+                  <div class="shared-wifi-list" id="dlSharedWifiList"></div>
+                </div>
               </div>
 
               <div class="lib-panel saved-section-block" id="savedListBlock" hidden>
@@ -674,7 +719,24 @@
                   <button type="button" class="lib-chip-btn" id="libScanWifiBtn">Scan</button>
                 </div>
                 <p class="lib-panel-sub" id="libWifiStatusText">Connect devices to same Wi-Fi or Hotspot</p>
+                <div class="share-dl-card">
+                  <div class="share-dl-copy">
+                    <div class="share-dl-title">Share My Downloads</div>
+                    <div class="share-dl-sub" id="wifiShareStatusSub">Off · Allow nearby peers to stream offline copies</div>
+                  </div>
+                  <label class="loona-toggle" aria-label="Share my downloads over Wi-Fi">
+                    <input type="checkbox" id="wifiShareDownloadsToggle" />
+                    <span class="loona-toggle-track"><span class="loona-toggle-thumb"></span></span>
+                  </label>
+                </div>
                 <div class="wp-peers-list" id="libWifiPeersList"></div>
+                <div class="shared-wifi-section">
+                  <div class="lib-panel-head-row">
+                    <span class="lib-panel-title">Shared on Wi-Fi</span>
+                    <button type="button" class="lib-chip-btn" id="wifiRefreshSharedBtn">Refresh</button>
+                  </div>
+                  <div class="shared-wifi-list" id="wifiSharedCatalogList"></div>
+                </div>
               </div>
 
               <div class="lib-panel" id="libPanelSystem" hidden>
