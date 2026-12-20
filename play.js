@@ -1879,22 +1879,81 @@
     }
   }
 
-  function pushIslandPlaybackState(expanded) {
+  function normalizeOverlayStreamUrl(raw) {
+    var u = String(raw || '').trim();
+    if (!u || u.indexOf('blob:') === 0) return '';
+    // Overlay WebView runs from https://appassets.androidplatform.net/, so rewrite Mach proxy paths
+    var matchMach = u.match(/(\/__(?:mach_media|mach_file|mach_lan)__\?[^#]+)/);
+    if (matchMach) {
+      return 'https://appassets.androidplatform.net' + matchMach[1];
+    }
+    if (u.indexOf('http://127.0.0.1') === 0 || u.indexOf('http://localhost') === 0 || /^http:\/\/(?:192\.168\.|10\.|172\.)/.test(u)) {
+      return 'https://appassets.androidplatform.net/__mach_lan__?url=' + encodeURIComponent(u);
+    }
+    return u;
+  }
+
+  function resolveOverlayStreamPair() {
+    var curSrc = (playVideo && (playVideo.currentSrc || playVideo.src)) || '';
+    var primary = normalizeOverlayStreamUrl(curSrc);
+    var fallback = '';
+    var remoteUrl = normalizeOverlayStreamUrl(playbackState.activeStreamUrl || '');
+    if (!primary && remoteUrl) primary = remoteUrl;
+    if (remoteUrl && remoteUrl !== primary) fallback = remoteUrl;
+    if (!fallback && watchPartyParams && watchPartyParams.hostIp && watchPartyParams.mediaPort && watchPartyParams.mediaId && StreamFlix.WifiSync) {
+      var lanUrl = normalizeOverlayStreamUrl(StreamFlix.WifiSync.resolvePeerLanStreamUrl(watchPartyParams.hostIp, watchPartyParams.mediaPort, watchPartyParams.mediaId));
+      if (lanUrl && lanUrl !== primary) fallback = lanUrl;
+    }
+    if (!fallback && curSrc && /^http:\/\/(?:127\.0\.0\.1|localhost|192\.168\.|10\.|172\.)/.test(curSrc) && curSrc !== primary) {
+      fallback = curSrc;
+    }
+    return { streamUrl: primary, fallbackStreamUrl: fallback };
+  }
+
+  function getOverlayWifiSyncInfo() {
+    var snap = StreamFlix.WifiSync && StreamFlix.WifiSync.getSnapshot ? StreamFlix.WifiSync.getSnapshot() : {};
+    var sess = snap && snap.activeSession ? snap.activeSession : null;
+    var active = Boolean(watchPartyParams || sess);
+    var spec = getActiveSpec();
+    return {
+      active: active,
+      sessionId: (sess && sess.sessionId) || (watchPartyParams && watchPartyParams.sessionId) || '',
+      peerIp: (sess && (sess.peerIp || sess.hostIp)) || (watchPartyParams && watchPartyParams.hostIp) || '',
+      hostPort: Number((sess && sess.hostPort) || (watchPartyParams && watchPartyParams.hostPort) || 47890),
+      itemId: currentItem && currentItem.id ? String(currentItem.id) : '',
+      epKey: spec ? spec.epKey : (currentEpKey || ''),
+    };
+  }
+
+  function pushIslandPlaybackState(expanded, forceRecreate) {
     if (!StreamFlix.Island) return;
     var spec = getActiveSpec();
     var specs = buildSpecs(currentItem, cachedDownloads);
     var curIdx = specs.indexOf(spec);
     var nextList = curIdx >= 0 ? specs.slice(curIdx + 1, curIdx + 4) : specs.slice(1, 4);
-    var dur = isFinite(playbackState.durationSec) && playbackState.durationSec > 0 ? playbackState.durationSec : 0;
-    var el = dur > 0 ? (playbackState.percent / 100) * dur : 0;
+    var dur = (playVideo && isFinite(playVideo.duration) && playVideo.duration > 0)
+      ? playVideo.duration
+      : (isFinite(playbackState.durationSec) && playbackState.durationSec > 0 ? playbackState.durationSec : 0);
+    var el = (playVideo && isFinite(playVideo.currentTime))
+      ? playVideo.currentTime
+      : (dur > 0 ? (playbackState.percent / 100) * dur : 0);
+    var pair = resolveOverlayStreamPair();
     StreamFlix.Island.showOrUpdateMediaIsland({
       title: currentItem.cleanTitle || 'Loona',
       subtitle: currentItem.mediaType === 'series' && spec ? spec.shortCode + ' · ' + spec.title : (currentItem.year || 'Now Playing'),
       poster: currentItem.poster || './public/assets/images/loona-icon-christmas.jpg',
-      percent: playbackState.percent,
+      itemId: currentItem && currentItem.id ? String(currentItem.id) : '',
+      epKey: spec ? spec.epKey : (currentEpKey || ''),
+      streamUrl: pair.streamUrl,
+      fallbackStreamUrl: pair.fallbackStreamUrl,
+      percent: dur > 0 ? (el / dur) * 100 : playbackState.percent,
       elapsedSec: el,
       durationSec: dur,
-      isPlaying: playbackState.isPlaying,
+      isPlaying: Boolean(playVideo ? (!playVideo.paused && !playVideo.ended) : playbackState.isPlaying),
+      muted: Boolean(playVideo ? playVideo.muted : false),
+      speed: (playVideo && playVideo.playbackRate) || playbackState.speed || 1,
+      fitIndex: playbackState.fitIndex || 0,
+      wifiSync: getOverlayWifiSyncInfo(),
       route: window.location.pathname.split('/').pop() + (window.location.search || ''),
       queue: nextList.map(function (n) {
         return {
@@ -1905,7 +1964,7 @@
           episodeIndex: n.episodeIndex,
         };
       }),
-    }, Boolean(expanded));
+    }, Boolean(expanded), Boolean(forceRecreate));
   }
 
   function broadcastWatchSync(extra) {
@@ -2289,20 +2348,66 @@
       });
     }
 
+    var islandHandoffActive = false;
+    var suppressPauseBroadcastOnce = false;
+    var lastIslandHandoffAt = 0;
+
+    function resumeFromIslandSnapshot() {
+      if (!StreamFlix.Island || !StreamFlix.Island.readHandoffSnapshot) return false;
+      var snap = StreamFlix.Island.readHandoffSnapshot();
+      if (!snap || !snap.updatedAt || (Date.now() - snap.updatedAt > 30 * 60 * 1000)) return false;
+      if (!playVideo) return false;
+      var applied = false;
+      if (typeof snap.currentTimeSec === 'number' && isFinite(snap.currentTimeSec) && snap.currentTimeSec > 0.5) {
+        if (isFinite(playVideo.duration) && playVideo.duration > 1) {
+          var clampedT = Math.min(playVideo.duration - 0.5, Math.max(0, snap.currentTimeSec));
+          if (Math.abs((playVideo.currentTime || 0) - clampedT) > 0.8) {
+            try { playVideo.currentTime = clampedT; } catch (_) {}
+          }
+          playbackState.percent = clampPercent((clampedT / playVideo.duration) * 100);
+          applied = true;
+        } else {
+          playbackState.percent = clampPercent(Number(snap.percent) || playbackState.percent);
+        }
+      }
+      if (typeof snap.muted === 'boolean') playVideo.muted = snap.muted;
+      if (typeof snap.fitIndex === 'number' && isFinite(snap.fitIndex)) applyFitMode(snap.fitIndex, true);
+      if (typeof snap.speed === 'number' && isFinite(snap.speed)) applyPlaybackSpeed(snap.speed, { tempHold: false, fromRemote: true });
+      if (typeof snap.isPlaying === 'boolean') {
+        playbackState.isPlaying = snap.isPlaying;
+        if (snap.isPlaying && playVideo.paused) {
+          playVideo.play().catch(function () {});
+        } else if (!snap.isPlaying && !playVideo.paused) {
+          suppressPauseBroadcastOnce = true;
+          try { playVideo.pause(); } catch (_) {}
+        }
+        applied = true;
+      }
+      try { StreamFlix.Island.saveHandoffSnapshot(null); } catch (_) {}
+      renderTimelineUI();
+      persistProgress();
+      return applied;
+    }
+
     if (playVideo) {
       playVideo.addEventListener("play", function () {
         broadcastWatchSync({ event: "play", isPlaying: true });
-        if (StreamFlix.Island && (document.hidden || (StreamFlix.Island.isUserEnabled && StreamFlix.Island.isUserEnabled()))) {
-          pushIslandPlaybackState(false);
+        if (StreamFlix.Island && !islandHandoffActive && (document.hidden || (StreamFlix.Island.isUserEnabled && StreamFlix.Island.isUserEnabled()))) {
+          pushIslandPlaybackState(false, false);
         }
       });
       playVideo.addEventListener("pause", function () {
+        if (suppressPauseBroadcastOnce) {
+          suppressPauseBroadcastOnce = false;
+          return;
+        }
         broadcastWatchSync({ event: "pause", isPlaying: false });
-        if (StreamFlix.Island && (document.hidden || (StreamFlix.Island.isUserEnabled && StreamFlix.Island.isUserEnabled()))) {
-          pushIslandPlaybackState(false);
+        if (StreamFlix.Island && !islandHandoffActive && (document.hidden || (StreamFlix.Island.isUserEnabled && StreamFlix.Island.isUserEnabled()))) {
+          pushIslandPlaybackState(false, false);
         }
       });
       playVideo.addEventListener('seeked', function () {
+        if (islandHandoffActive) return;
         broadcastWatchSync({ event: 'seek' });
       });
     }
@@ -2310,9 +2415,37 @@
     if (StreamFlix.Island) {
       StreamFlix.Island.onCommand(function (cmd) {
         if (!cmd || !cmd.type) return;
-        if (cmd.type === 'togglePlay') {
+        if (cmd.type === 'mediaSync') {
+          if (playVideo) {
+            if (typeof cmd.currentTimeSec === 'number' && isFinite(cmd.currentTimeSec) && isFinite(playVideo.duration) && playVideo.duration > 1) {
+              var ct = Math.min(playVideo.duration - 0.5, Math.max(0, cmd.currentTimeSec));
+              if (Math.abs((playVideo.currentTime || 0) - ct) > 1.2) {
+                try { playVideo.currentTime = ct; } catch (_) {}
+              }
+              playbackState.percent = clampPercent((ct / playVideo.duration) * 100);
+            } else if (typeof cmd.percent === 'number' && isFinite(cmd.percent)) {
+              playbackState.percent = clampPercent(cmd.percent);
+            }
+            if (typeof cmd.muted === 'boolean') playVideo.muted = cmd.muted;
+            if (typeof cmd.fitIndex === 'number' && isFinite(cmd.fitIndex)) applyFitMode(cmd.fitIndex, true);
+            if (typeof cmd.speed === 'number' && isFinite(cmd.speed)) applyPlaybackSpeed(cmd.speed, { tempHold: false, fromRemote: true });
+            if (typeof cmd.isPlaying === 'boolean') {
+              playbackState.isPlaying = cmd.isPlaying;
+            }
+            renderTimelineUI();
+          }
+          // Video state only is linked over Wi-Fi sync; Island UI mode is never mirrored to peers
+          broadcastWatchSync({
+            event: 'island_sync',
+            isPlaying: typeof cmd.isPlaying === 'boolean' ? cmd.isPlaying : playbackState.isPlaying,
+            currentTimeSec: typeof cmd.currentTimeSec === 'number' ? cmd.currentTimeSec : (playVideo ? playVideo.currentTime : 0),
+            percent: typeof cmd.percent === 'number' ? cmd.percent : playbackState.percent,
+            fitIndex: typeof cmd.fitIndex === 'number' ? cmd.fitIndex : playbackState.fitIndex,
+            speed: typeof cmd.speed === 'number' ? cmd.speed : playbackState.speed,
+          });
+        } else if (cmd.type === 'togglePlay') {
           if (playToggleBtn) playToggleBtn.click();
-          pushIslandPlaybackState(true);
+          pushIslandPlaybackState(true, false);
         } else if (cmd.type === 'nextTrack' || cmd.type === 'prevTrack') {
           var specs = buildSpecs(currentItem, cachedDownloads);
           var cur = getActiveSpec();
@@ -2320,34 +2453,78 @@
           var nextIdx = cmd.type === 'nextTrack' ? Math.min(specs.length - 1, idx + 1) : Math.max(0, idx - 1);
           if (specs[nextIdx] && nextIdx !== idx) {
             currentEpisodeSwitch(specs[nextIdx]);
-            pushIslandPlaybackState(true);
+            window.setTimeout(function () { pushIslandPlaybackState(true, true); }, 250);
           }
         } else if (cmd.type === 'playQueueItem' && cmd.epKey) {
           var specs2 = buildSpecs(currentItem, cachedDownloads);
           var target = specs2.find(function (s) { return s.epKey === cmd.epKey; });
           if (target) {
             currentEpisodeSwitch(target);
-            pushIslandPlaybackState(true);
+            window.setTimeout(function () { pushIslandPlaybackState(true, true); }, 250);
           }
+        } else if (cmd.type === 'dismissed') {
+          islandHandoffActive = false;
         }
       });
 
       var handoffToIslandOnLeave = function () {
         if (!currentItem || !currentItem.id) return;
-        if (!playbackState.isPlaying && !(playVideo && !playVideo.paused && !playVideo.ended)) return;
+        var now = Date.now();
+        if (now - lastIslandHandoffAt < 900) return;
+        var wasPlaying = Boolean(playbackState.isPlaying || (playVideo && !playVideo.paused && !playVideo.ended));
+        if (!wasPlaying && !islandHandoffActive) return;
+        lastIslandHandoffAt = now;
         try {
           if (window.Mach && Mach.background && Mach.background.start) {
-            Mach.background.start({ title: "Loona Playing", body: currentItem.cleanTitle || "Movie active in background", intervalMs: 15000 });
+            Mach.background.start({ title: "Loona Playing", body: currentItem.cleanTitle || "Movie active in Dynamic Island", intervalMs: 15000 });
           }
         } catch (_) {}
-        pushIslandPlaybackState(false);
+        // Capture current playback state & hand video off directly to the Dynamic Island
+        pushIslandPlaybackState(false, true);
+        islandHandoffActive = true;
+        // Pause main WebView player quietly so Island plays audio with zero double audio & no false pause broadcast
+        if (playVideo && !playVideo.paused) {
+          suppressPauseBroadcastOnce = true;
+          try { playVideo.pause(); } catch (_) {}
+        }
       };
+
+      var reclaimFromIslandOnReturn = function () {
+        if (!islandHandoffActive) {
+          // Even after page reload from tapping Open App in Island, apply any fresh snapshot
+          resumeFromIslandSnapshot();
+          return;
+        }
+        islandHandoffActive = false;
+        resumeFromIslandSnapshot();
+        // Dismiss overlay Island video so there is no double audio when back in full player
+        try {
+          if (StreamFlix.Island && StreamFlix.Island.dismiss) StreamFlix.Island.dismiss();
+        } catch (_) {}
+      };
+
       document.addEventListener("visibilitychange", function () {
         if (document.hidden) handoffToIslandOnLeave();
+        else reclaimFromIslandOnReturn();
+      });
+      window.addEventListener("focus", function () {
+        if (!document.hidden && islandHandoffActive) reclaimFromIslandOnReturn();
       });
       window.addEventListener("pagehide", handoffToIslandOnLeave);
       window.addEventListener("mach-app-leaving", handoffToIslandOnLeave);
       window.addEventListener("mach-app-paused", handoffToIslandOnLeave);
+      window.addEventListener("mach-app-resumed", reclaimFromIslandOnReturn);
+
+      // Apply pending handoff snapshot if play.html was freshly reopened from Dynamic Island
+      window.setTimeout(function () {
+        if (!document.hidden && StreamFlix.Island && StreamFlix.Island.readHandoffSnapshot) {
+          var pendingSnap = StreamFlix.Island.readHandoffSnapshot();
+          if (pendingSnap && pendingSnap.updatedAt && (Date.now() - pendingSnap.updatedAt < 30 * 60 * 1000)) {
+            resumeFromIslandSnapshot();
+            if (StreamFlix.Island.dismiss) StreamFlix.Island.dismiss();
+          }
+        }
+      }, 450);
     }
 
     // Physical phone rotation -> triggers native Mach APK sensorLandscape & fullscreen automatically

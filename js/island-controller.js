@@ -1,85 +1,101 @@
 /**
- * Loona Dynamic Island Controller (v2.1)
- * - Flush top-bezel matte black (#000000) custom HTML/CSS/JS Dynamic Island via Mach.overlay
- * - Zero syntax errors: pure DOM creation inside overlay script
- * - Tap compact pill to expand, tap header to shrink, tap tiny X to dismiss cleanly
- * - Supports 3 modes:
- *   1. 'horrorGrid': 3-movie Horror Catalog showcase grid (used by "Enable Persistent Island")
- *   2. 'media': Live Movie / Episode Now Playing + Queue handoff when leaving app
- *   3. 'invite': Wi-Fi Watch Together Invite card with Join in Sync / Dismiss
+ * Loona Dynamic Island Controller (v2.4.0)
+ * - Flush matte-black top-center Dynamic Island (0dp gap under notch/cutout)
+ * - Real live <video> playback inside the Dynamic Island after leaving the app!
+ * - 3 fluid modes for media:
+ *     1. compact  (pill with mini live video + play/pause + tap to expand)
+ *     2. expanded (16:9 live video + scrubber + -10s/+10s + mute + Full Mode + Open + X)
+ *     3. full     (entire Dynamic Island becomes the video with tap-to-toggle glass controls!)
+ * - Video state linked directly to Wi-Fi Sync (play/pause, seek, time, fit, speed)
+ *   WITHOUT mirroring Dynamic Island activity/UI onto the peer device.
+ * - Preserves Horror 3-movie catalog grid & Watch Together Invite modes with reliable X dismiss.
  */
 (function (root) {
   'use strict';
 
   var StreamFlix = (root.StreamFlix = root.StreamFlix || {});
-  var commandListeners = [];
+  var ENABLED_KEY = 'loona_island_enabled_v2';
+  var HANDOFF_KEY = 'loona_island_media_handoff_v1';
+
   var islandActive = false;
   var activeMode = '';
+  var cmdListeners = [];
+  var boundOverlayMsg = false;
   var lastOverlayState = null;
-  var overlayListenerBound = false;
-  var ISLAND_PREF_KEY = 'loona_persistent_island_enabled_v2';
 
   function hasOverlay() {
-    return Boolean(root.Mach && root.Mach.overlay && typeof root.Mach.overlay.show === 'function');
+    return Boolean(
+      root.Mach &&
+        root.Mach.overlay &&
+        typeof root.Mach.overlay.show === 'function' &&
+        (root.Mach.isNative || (typeof root.Mach.isMachApk === 'function' && root.Mach.isMachApk()))
+    );
   }
 
   function isUserEnabled() {
-    try {
-      return root.localStorage && root.localStorage.getItem(ISLAND_PREF_KEY) === '1';
-    } catch (_) {
-      return false;
-    }
+    try { return localStorage.getItem(ENABLED_KEY) === '1'; } catch (_) { return false; }
   }
 
-  function setUserEnabled(flag) {
+  function setUserEnabled(val) {
+    try { localStorage.setItem(ENABLED_KEY, val ? '1' : '0'); } catch (_) {}
+  }
+
+  function saveHandoffSnapshot(snap) {
     try {
-      if (root.localStorage) {
-        if (flag) root.localStorage.setItem(ISLAND_PREF_KEY, '1');
-        else root.localStorage.removeItem(ISLAND_PREF_KEY);
-      }
+      if (!snap) localStorage.removeItem(HANDOFF_KEY);
+      else localStorage.setItem(HANDOFF_KEY, JSON.stringify(Object.assign({}, snap, { updatedAt: Date.now() })));
     } catch (_) {}
   }
 
-  function bindOverlayMessages() {
-    if (overlayListenerBound || !hasOverlay()) return;
-    overlayListenerBound = true;
-    if (typeof root.Mach.overlay.onMessage === 'function') {
-      root.Mach.overlay.onMessage(function (msg) {
-        if (!msg) return;
-        if (msg.type === 'dismissed') {
-          islandActive = false;
-          activeMode = '';
-          setUserEnabled(false);
-        }
-        commandListeners.forEach(function (fn) {
-          try { fn(msg); } catch (_) {}
-        });
-      });
+  function readHandoffSnapshot() {
+    try {
+      var raw = localStorage.getItem(HANDOFF_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
     }
-    if (typeof root.Mach.overlay.onAction === 'function') {
-      root.Mach.overlay.onAction(function (ev) {
-        if (!ev) return;
-        if (ev.action === 'dismiss') {
-          islandActive = false;
-          activeMode = '';
-          setUserEnabled(false);
-          commandListeners.forEach(function (fn) {
-            try { fn({ type: 'dismissed' }); } catch (_) {}
-          });
-        }
-      });
+  }
+
+  function emitCommand(cmd) {
+    if (cmd && cmd.type === 'dismissed') {
+      islandActive = false;
+      activeMode = '';
+      setUserEnabled(false);
     }
+    if (cmd && cmd.type === 'mediaSync') {
+      saveHandoffSnapshot(cmd);
+    }
+    cmdListeners.forEach(function (fn) {
+      try { fn(cmd); } catch (_) {}
+    });
   }
 
   function onCommand(fn) {
-    if (typeof fn === 'function' && commandListeners.indexOf(fn) === -1) {
-      commandListeners.push(fn);
-    }
+    if (typeof fn !== 'function') return function () {};
+    cmdListeners.push(fn);
+    return function () {
+      cmdListeners = cmdListeners.filter(function (f) { return f !== fn; });
+    };
   }
 
-  function safeJsonEmbed(val) {
-    return JSON.stringify(val === undefined ? null : val)
-      .replace(/<\//g, '<\\/')
+  function bindOverlayMessages() {
+    if (boundOverlayMsg || !hasOverlay() || typeof root.Mach.overlay.onMessage !== 'function') return;
+    boundOverlayMsg = true;
+    root.Mach.overlay.onMessage(function (msg) {
+      var data = msg;
+      if (typeof data === 'string') {
+        try { data = JSON.parse(data); } catch (_) { return; }
+      }
+      if (!data || typeof data !== 'object') return;
+      emitCommand(data);
+    });
+  }
+
+  function safeJsonEmbed(obj) {
+    return JSON.stringify(obj || {})
+      .replace(/</g, '\\u003c')
+      .replace(/>/g, '\\u003e')
+      .replace(/&/g, '\\u0026')
       .replace(/\u2028/g, '\\u2028')
       .replace(/\u2029/g, '\\u2029');
   }
@@ -87,52 +103,86 @@
   function buildIslandBundle(state) {
     var html = [
       '<div class="li-shell" id="liShell">',
-      '  <div class="li-compact-row" id="liCompactTap">',
-      '    <img class="li-compact-art" id="liArtSmall" alt="" />',
-      '    <div class="li-compact-meta">',
-      '      <div class="li-compact-title" id="liTitleSmall"></div>',
-      '      <div class="li-compact-sub" id="liSubSmall"></div>',
+      // Compact pill (tapping expands; shows mini live video or poster)
+      '  <div class="li-compact" id="liCompact">',
+      '    <div class="li-compact-tap" id="liCompactTap">',
+      '      <img class="li-mini-art" id="liMiniArt" src="" alt="" />',
+      '      <div class="li-mini-meta">',
+      '        <div class="li-mini-title" id="liMiniTitle">Loona</div>',
+      '        <div class="li-mini-sub" id="liMiniSub">Tap to expand</div>',
+      '      </div>',
       '    </div>',
-      '    <div class="li-wave" id="liWave"><span></span><span></span><span></span><span></span></div>',
+      '    <button type="button" class="li-mini-play" id="liMiniPlayBtn" aria-label="Play or pause">❚❚</button>',
+      '    <button type="button" class="li-close-x li-mini-x" id="liMiniCloseX" aria-label="Dismiss">✕</button>',
       '  </div>',
+
+      // Header used in expanded non-video modes (horrorGrid / invite) & expanded media
       '  <div class="li-expanded" id="liExpanded">',
-      '    <div class="li-head-row" id="liHeadTap">',
-      '      <img class="li-art" id="liArtBig" alt="" />',
-      '      <div class="li-head-copy">',
-      '        <div class="li-title" id="liTitleBig"></div>',
-      '        <div class="li-artist" id="liSubBig"></div>',
+      '    <div class="li-head" id="liHead">',
+      '      <div class="li-head-tap" id="liHeadTap">',
+      '        <img class="li-art" id="liArt" src="" alt="" />',
+      '        <div class="li-meta">',
+      '          <div class="li-title" id="liTitle">Loona</div>',
+      '          <div class="li-sub" id="liSub">Now Playing</div>',
+      '        </div>',
       '      </div>',
       '      <div class="li-head-right">',
-      '        <div class="li-wave is-big" id="liWaveBig"><span></span><span></span><span></span><span></span></div>',
-      '        <button type="button" class="li-close-x" id="liBtnCloseX" aria-label="Dismiss island">✕</button>',
+      '        <button type="button" class="li-pill-icon" id="liBtnFull" title="Full Mode" aria-label="Full video mode">⤢</button>',
+      '        <button type="button" class="li-close-x" id="liBtnCloseX" aria-label="Dismiss">✕</button>',
       '      </div>',
       '    </div>',
-      '    <div class="li-horror-wrap" id="liHorrorWrap" style="display:none;">',
-      '      <div class="li-horror-head"><span>Horror Tonight</span><span class="li-horror-tap">Tap to watch</span></div>',
+
+      // Live <video> stage (shared seamlessly between compact mini-preview, expanded, and FULL MODE!)
+      '    <div class="li-video-stage" id="liVideoStage">',
+      '      <video id="liVideo" playsinline webkit-playsinline autoplay preload="auto"></video>',
+      '      <div class="li-video-hud" id="liVideoHud">',
+      '        <div class="li-vhud-top">',
+      '          <span class="li-vhud-title" id="liVhudTitle">Loona</span>',
+      '          <div class="li-vhud-top-btns">',
+      '            <button type="button" class="li-glass-btn" id="liBtnMute" aria-label="Mute">🔊</button>',
+      '            <button type="button" class="li-glass-btn" id="liBtnFit" aria-label="Fit mode">Fit</button>',
+      '            <button type="button" class="li-glass-btn" id="liBtnShrink" aria-label="Exit full mode">⤡</button>',
+      '            <button type="button" class="li-glass-btn" id="liBtnFullOpen" aria-label="Open app">↗</button>',
+      '            <button type="button" class="li-close-x" id="liBtnFullCloseX" aria-label="Dismiss">✕</button>',
+      '          </div>',
+      '        </div>',
+      '        <div class="li-vhud-center">',
+      '          <button type="button" class="li-vhud-skip" id="liBtnBack10" aria-label="Back 10 seconds">−10s</button>',
+      '          <button type="button" class="li-vhud-play" id="liBtnVideoToggle" aria-label="Play or pause">❚❚</button>',
+      '          <button type="button" class="li-vhud-skip" id="liBtnFwd10" aria-label="Forward 10 seconds">+10s</button>',
+      '        </div>',
+      '        <div class="li-vhud-bot">',
+      '          <span class="li-time" id="liTimeCur">0:00</span>',
+      '          <input type="range" class="li-scrubber" id="liScrubber" min="0" max="100" step="0.1" value="0" />',
+      '          <span class="li-time" id="liTimeDur">0:00</span>',
+      '        </div>',
+      '      </div>',
+      '    </div>',
+
+      // Media footer row (expanded mode only; hidden in full mode)
+      '    <div class="li-media-foot" id="liMediaFoot">',
+      '      <button type="button" class="li-foot-btn" id="liBtnPrev">⏮</button>',
+      '      <button type="button" class="li-foot-btn" id="liBtnToggle">❚❚</button>',
+      '      <button type="button" class="li-foot-btn" id="liBtnNext">⏭</button>',
+      '      <button type="button" class="li-foot-btn li-foot-open" id="liBtnOpen">Open App</button>',
+      '    </div>',
+
+      // Horror 3-movie catalog grid mode
+      '    <div class="li-horror-wrap" id="liHorrorWrap" style="display:none">',
+      '      <div class="li-horror-head">',
+      '        <span>Horror Picks</span>',
+      '        <span class="li-horror-tap">Tap any movie to open</span>',
+      '      </div>',
       '      <div class="li-horror-grid" id="liHorrorGrid"></div>',
       '    </div>',
-      '    <div class="li-invite-box" id="liInviteBox" style="display:none;">',
-      '      <div class="li-invite-tag">WATCH TOGETHER INVITE</div>',
+
+      // Watch Together Invite mode
+      '    <div class="li-invite-box" id="liInviteBox" style="display:none">',
+      '      <div class="li-invite-tag">Watch Together • Wi-Fi Sync</div>',
       '      <div class="li-invite-actions">',
-      '        <button type="button" class="li-btn-accept" id="liBtnAccept">Join in Sync</button>',
-      '        <button type="button" class="li-btn-decline" id="liBtnDecline">Dismiss</button>',
+      '        <button type="button" class="li-btn-accept" id="liBtnAccept">Accept &amp; Sync</button>',
+      '        <button type="button" class="li-btn-decline" id="liBtnDecline">Decline</button>',
       '      </div>',
-      '    </div>',
-      '    <div class="li-scrub-row" id="liScrubRow">',
-      '      <span class="li-time" id="liTimeCur">0:00</span>',
-      '      <div class="li-track"><div class="li-fill" id="liFill"></div></div>',
-      '      <span class="li-time" id="liTimeDur">0:00</span>',
-      '    </div>',
-      '    <div class="li-controls" id="liControlsRow">',
-      '      <button type="button" class="li-ctrl-circle" id="liBtnQueue" aria-label="Playing next">☰</button>',
-      '      <button type="button" class="li-ctrl-icon" id="liBtnPrev" aria-label="Previous">⏮</button>',
-      '      <button type="button" class="li-ctrl-main" id="liBtnToggle" aria-label="Play pause">❚❚</button>',
-      '      <button type="button" class="li-ctrl-icon" id="liBtnNext" aria-label="Next">⏭</button>',
-      '      <button type="button" class="li-ctrl-circle" id="liBtnOpen" aria-label="Open app">↗</button>',
-      '    </div>',
-      '    <div class="li-next-section" id="liNextSection" style="display:none;">',
-      '      <div class="li-next-head">Playing Next</div>',
-      '      <div class="li-next-list" id="liNextList"></div>',
       '    </div>',
       '  </div>',
       '</div>',
@@ -140,32 +190,54 @@
 
     var css = [
       '*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}',
-      'html,body{width:100%;height:100%;margin:0;padding:0;background:transparent;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",sans-serif;color:#fff;overflow:hidden;display:flex;justify-content:center;align-items:flex-start;}',
-      '.li-shell{width:100%;background:#000000;border-radius:0 0 26px 26px;padding:6px 14px 10px;display:flex;flex-direction:column;gap:0;border:none;box-shadow:none;}',
-      '.li-shell.is-expanded{padding:10px 14px 14px;border-radius:0 0 28px 28px;}',
-      '.li-compact-row{display:flex;align-items:center;gap:10px;height:36px;cursor:pointer;}',
-      '.li-shell.is-expanded .li-compact-row{display:none;}',
-      '.li-compact-art{width:26px;height:26px;border-radius:7px;object-fit:cover;background:#18181b;flex-shrink:0;}',
-      '.li-compact-meta{flex:1;min-width:0;}',
-      '.li-compact-title{font-size:12.5px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15;}',
-      '.li-compact-sub{font-size:10.5px;color:#8e8e93;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15;}',
-      '.li-expanded{display:none;flex-direction:column;gap:10px;}',
-      '.li-shell.is-expanded .li-expanded{display:flex;}',
-      '.li-head-row{display:flex;align-items:center;gap:10px;cursor:pointer;}',
-      '.li-art{width:40px;height:40px;border-radius:9px;object-fit:cover;background:#18181b;flex-shrink:0;}',
-      '.li-head-copy{flex:1;min-width:0;}',
-      '.li-title{font-size:14.5px;font-weight:700;letter-spacing:-0.015em;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
-      '.li-artist{font-size:11.5px;color:#8e8e93;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
-      '.li-head-right{display:flex;align-items:center;gap:8px;flex-shrink:0;}',
-      '.li-close-x{width:24px;height:24px;border-radius:50%;border:0;background:rgba(255,255,255,0.14);color:#e4e4e7;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer;line-height:1;}',
-      '.li-wave{display:flex;align-items:center;gap:2.5px;height:14px;flex-shrink:0;}',
-      '.li-wave span{width:2.5px;border-radius:2px;background:#e50914;animation:lw 1s ease-in-out infinite;}',
-      '.li-wave span:nth-child(1){height:6px;animation-delay:0s;}',
-      '.li-wave span:nth-child(2){height:13px;animation-delay:.18s;}',
-      '.li-wave span:nth-child(3){height:9px;animation-delay:.36s;}',
-      '.li-wave span:nth-child(4){height:5px;animation-delay:.54s;}',
-      '.li-wave.is-paused span{animation:none;height:4px;opacity:.45;}',
-      '@keyframes lw{0%,100%{transform:scaleY(.45)}50%{transform:scaleY(1)}}',
+      'html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;color:#fff;}',
+      '.li-shell{width:100%;height:100%;background:#000000;border-radius:0 0 26px 26px;padding:6px 12px 10px;border:1px solid rgba(255,255,255,0.1);border-top:0;display:flex;flex-direction:column;justify-content:center;overflow:hidden;}',
+      '.li-shell.is-compact{border-radius:0 0 22px 22px;padding:6px 10px 6px;}',
+      '.li-shell.is-full{border-radius:0 0 20px 20px;padding:0;border:0;}',
+      // Compact row
+      '.li-compact{display:none;align-items:center;gap:8px;width:100%;height:100%;}',
+      '.li-shell.is-compact .li-compact{display:flex;}',
+      '.li-shell.is-compact .li-expanded{display:none;}',
+      '.li-compact-tap{flex:1;min-width:0;display:flex;align-items:center;gap:9px;cursor:pointer;}',
+      '.li-mini-art{width:34px;height:34px;border-radius:8px;object-fit:cover;background:#161618;flex-shrink:0;}',
+      '.li-mini-meta{flex:1;min-width:0;}',
+      '.li-mini-title{font-size:12.5px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+      '.li-mini-sub{font-size:10px;color:#9ca3af;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+      '.li-mini-play{width:28px;height:28px;border-radius:50%;border:0;background:rgba(255,255,255,0.14);color:#fff;font-size:11px;font-weight:700;cursor:pointer;flex-shrink:0;}',
+      // Expanded wrapper
+      '.li-expanded{display:flex;flex-direction:column;gap:8px;width:100%;height:100%;}',
+      '.li-shell.is-full .li-head,.li-shell.is-full .li-media-foot{display:none!important;}',
+      '.li-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-shrink:0;}',
+      '.li-head-tap{flex:1;min-width:0;display:flex;align-items:center;gap:9px;cursor:pointer;}',
+      '.li-art{width:34px;height:34px;border-radius:8px;object-fit:cover;background:#18181b;flex-shrink:0;}',
+      '.li-meta{flex:1;min-width:0;}',
+      '.li-title{font-size:12.5px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+      '.li-sub{font-size:10px;color:#a1a1aa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+      '.li-head-right{display:flex;align-items:center;gap:6px;flex-shrink:0;}',
+      '.li-pill-icon{width:26px;height:26px;border-radius:50%;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.12);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer;}',
+      '.li-close-x{width:24px;height:24px;border-radius:50%;border:0;background:rgba(255,255,255,0.14);color:#f4f4f5;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer;line-height:1;}',
+      // Live video stage (works in BOTH expanded & full mode!)
+      '.li-video-stage{position:relative;width:100%;flex:1;min-height:140px;border-radius:14px;overflow:hidden;background:#09090b;}',
+      '.li-shell.is-full .li-video-stage{border-radius:0;min-height:100%;height:100%;}',
+      '.li-video-stage video{width:100%;height:100%;object-fit:contain;background:#000;display:block;}',
+      '.li-video-hud{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:8px 10px;background:linear-gradient(180deg,rgba(0,0,0,0.62) 0%,rgba(0,0,0,0.08) 45%,rgba(0,0,0,0.68) 100%);opacity:1;transition:opacity 180ms ease;}',
+      '.li-video-hud.is-hidden{opacity:0;pointer-events:none;}',
+      '.li-vhud-top{display:flex;align-items:center;justify-content:space-between;gap:6px;}',
+      '.li-vhud-title{font-size:11.5px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;text-shadow:0 1px 4px rgba(0,0,0,0.7);}',
+      '.li-vhud-top-btns{display:flex;align-items:center;gap:5px;flex-shrink:0;}',
+      '.li-glass-btn{height:24px;min-width:24px;padding:0 7px;border-radius:999px;border:1px solid rgba(255,255,255,0.2);background:rgba(18,18,22,0.52);color:#fff;font-size:10.5px;font-weight:600;cursor:pointer;}',
+      '.li-vhud-center{display:flex;align-items:center;justify-content:center;gap:18px;}',
+      '.li-vhud-skip{border:1px solid rgba(255,255,255,0.2);background:rgba(18,18,22,0.48);color:#fff;border-radius:999px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer;}',
+      '.li-vhud-play{width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,0.24);background:rgba(18,18,22,0.58);color:#fff;font-size:16px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;}',
+      '.li-vhud-bot{display:flex;align-items:center;gap:7px;}',
+      '.li-time{font-size:10px;font-variant-numeric:tabular-nums;color:#e4e4e7;min-width:30px;}',
+      '.li-time:last-child{text-align:right;}',
+      '.li-scrubber{flex:1;height:4px;accent-color:#e50914;cursor:pointer;}',
+      // Expanded footer row
+      '.li-media-foot{display:flex;align-items:center;gap:6px;flex-shrink:0;}',
+      '.li-foot-btn{flex:1;height:28px;border-radius:999px;border:0;background:rgba(255,255,255,0.1);color:#fff;font-size:11.5px;font-weight:600;cursor:pointer;}',
+      '.li-foot-open{flex:1.8;background:#e50914;font-weight:700;}',
+      // Horror grid
       '.li-horror-wrap{display:flex;flex-direction:column;gap:8px;}',
       '.li-horror-head{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:600;color:#d4d4d8;}',
       '.li-horror-tap{color:#e50914;font-weight:600;font-size:10.5px;}',
@@ -174,23 +246,7 @@
       '.li-horror-img{width:100%;aspect-ratio:2/3;object-fit:cover;background:#1c1c1f;display:block;}',
       '.li-horror-name{font-size:10.5px;font-weight:600;color:#f4f4f5;padding:5px 6px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
       '.li-horror-yr{font-size:9.5px;color:#8e8e93;padding:0 6px 6px;}',
-      '.li-scrub-row{display:flex;align-items:center;gap:8px;}',
-      '.li-time{font-size:10.5px;font-variant-numeric:tabular-nums;color:#8e8e93;min-width:32px;}',
-      '.li-time:last-child{text-align:right;}',
-      '.li-track{flex:1;height:3.5px;border-radius:999px;background:#2c2c2e;overflow:hidden;}',
-      '.li-fill{height:100%;width:0%;background:#fff;border-radius:999px;transition:width .25s linear;}',
-      '.li-controls{display:flex;align-items:center;justify-content:space-between;padding:0 4px;}',
-      '.li-ctrl-circle{width:32px;height:32px;border-radius:50%;border:0;background:#1c1c1e;color:#fff;font-size:13px;display:flex;align-items:center;justify-content:center;cursor:pointer;}',
-      '.li-ctrl-icon{border:0;background:transparent;color:#fff;font-size:18px;padding:4px 8px;cursor:pointer;}',
-      '.li-ctrl-main{border:0;background:transparent;color:#fff;font-size:22px;font-weight:700;padding:2px 12px;cursor:pointer;}',
-      '.li-next-section{border-top:1px solid #1c1c1e;padding-top:8px;display:flex;flex-direction:column;gap:6px;}',
-      '.li-next-head{font-size:11px;font-weight:600;color:#8e8e93;}',
-      '.li-next-list{display:flex;flex-direction:column;gap:5px;max-height:118px;overflow-y:auto;}',
-      '.li-next-row{display:flex;align-items:center;gap:8px;padding:3px 0;background:transparent;border:0;color:#fff;text-align:left;cursor:pointer;width:100%;}',
-      '.li-next-thumb{width:30px;height:30px;border-radius:6px;object-fit:cover;background:#18181b;flex-shrink:0;}',
-      '.li-next-meta{flex:1;min-width:0;}',
-      '.li-next-title{font-size:12px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
-      '.li-next-sub{font-size:10px;color:#8e8e93;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+      // Invite card
       '.li-invite-box{background:#111114;border:1px solid rgba(255,255,255,0.12);border-radius:12px;padding:9px 10px;display:flex;flex-direction:column;gap:7px;}',
       '.li-invite-tag{font-size:10.5px;font-weight:700;letter-spacing:.04em;color:#fff;}',
       '.li-invite-actions{display:flex;gap:8px;}',
@@ -198,132 +254,205 @@
       '.li-btn-decline{height:32px;padding:0 12px;border:0;border-radius:999px;background:#242428;color:#fff;font-size:11.5px;font-weight:600;cursor:pointer;}',
     ].join('');
 
-    var scriptParts = [
+    var js = [
       '(function(){',
       'var st=' + safeJsonEmbed(state) + ';',
-      'var expanded=!!st.expandedInitially;',
-      'var queueOpen=false;',
+      'var FIT=["contain","cover","fill"];',
+      'var viewMode=st.viewMode||(st.expandedInitially?"expanded":"compact");',
+      'var fitIdx=Number(st.fitIndex||0)%FIT.length;',
+      'var hudTimer=null;',
+      'var syncSeq=Date.now()%100000;',
+      'var lastWifiSyncAt=0;',
+      'var disp={widthDp:390,heightDp:844};',
+      'var isSeeking=false;',
       'var shell=document.getElementById("liShell");',
-      'function fmt(s){s=Math.max(0,Math.floor(s||0));var m=Math.floor(s/60),r=s%60;return m+":"+(r<10?"0":"")+r;}',
+      'var vid=document.getElementById("liVideo");',
+      'var hud=document.getElementById("liVideoHud");',
       'function byId(id){return document.getElementById(id);}',
-      'function resizeNow(){',
-      '  if(!window.Mach||!window.Mach.overlay||!window.Mach.overlay.resize)return;',
-      '  if(!expanded){window.Mach.overlay.resize(304,52,{immediate:true});return;}',
-      '  if(st.mode==="horrorGrid"){window.Mach.overlay.resize(344,274,{immediate:true});return;}',
-      '  if(st.mode==="invite"){window.Mach.overlay.resize(340,152,{immediate:true});return;}',
-      '  var qLen=(queueOpen&&st.queue&&st.queue.length)?Math.min(3,st.queue.length):0;',
-      '  var extraQ=qLen?(qLen*38+28):0;',
-      '  window.Mach.overlay.resize(340,162+extraQ,{immediate:true});',
+      'function fmt(s){s=Math.max(0,Math.floor(s||0));var m=Math.floor(s/60),r=s%60;return m+":"+(r<10?"0":"")+r;}',
+      'function cleanRoute(r){r=String(r||"browse.html").trim();while(r.indexOf("./")===0)r=r.slice(2);if(r.charAt(0)==="/")r=r.slice(1);return r||"browse.html";}',
+      'function openRoute(route){try{if(window.Mach&&window.Mach.overlay&&window.Mach.overlay.openApp){window.Mach.overlay.openApp(cleanRoute(route));}}catch(e){}}',
+      'function post(obj){try{if(window.Mach&&window.Mach.overlay&&window.Mach.overlay.postMessage)window.Mach.overlay.postMessage(obj);}catch(e){}}',
+      'function emitVideoSyncToWifi(evName,force){',
+      '  var ws=st.wifiSync;',
+      '  if(!ws||!ws.active||!window.Mach||!window.Mach.wifi)return;',
+      '  var now=Date.now();',
+      '  if(!force&&now-lastWifiSyncAt<1800)return;',
+      '  lastWifiSyncAt=now;',
+      '  syncSeq+=1;',
+      '  var cur=(vid&&isFinite(vid.currentTime))?vid.currentTime:(Number(st.elapsedSec)||0);',
+      '  var dur=(vid&&isFinite(vid.duration)&&vid.duration>0)?vid.duration:(Number(st.durationSec)||0);',
+      '  var pkt=JSON.stringify({',
+      '    type:"loona_watch_state",',
+      '    sessionId:ws.sessionId||"",',
+      '    itemId:ws.itemId||"",',
+      '    epKey:ws.epKey||"",',
+      '    seq:syncSeq,',
+      '    sentAt:now,',
+      '    event:evName||"island_sync",',
+      '    isPlaying:vid?!vid.paused:!!st.isPlaying,',
+      '    currentTimeSec:cur,',
+      '    percent:dur>0?(cur/dur)*100:(Number(st.percent)||0),',
+      '    fitIndex:fitIdx,',
+      '    speed:(vid&&vid.playbackRate)||Number(st.speed||1)',
+      '  });',
+      '  var port=Number(ws.hostPort||47890);',
+      '  if(ws.peerIp&&window.Mach.wifi.sendToPeer)window.Mach.wifi.sendToPeer(ws.peerIp,port,pkt);',
+      '  else if(window.Mach.wifi.sendBroadcast)window.Mach.wifi.sendBroadcast(port,pkt);',
+      '}',
+      'function emitStateToApp(forceWifi,evName){',
+      '  var cur=(vid&&isFinite(vid.currentTime))?vid.currentTime:(Number(st.elapsedSec)||0);',
+      '  var dur=(vid&&isFinite(vid.duration)&&vid.duration>0)?vid.duration:(Number(st.durationSec)||0);',
+      '  var playing=vid?!vid.paused:!!st.isPlaying;',
+      '  post({type:"mediaSync",currentTimeSec:cur,durationSec:dur,percent:dur>0?(cur/dur)*100:(Number(st.percent)||0),isPlaying:playing,muted:vid?!!vid.muted:false,fitIndex:fitIdx,speed:(vid&&vid.playbackRate)||1,viewMode:viewMode});',
+      '  if(forceWifi)emitVideoSyncToWifi(evName||"island_ctrl",true);',
       '}',
       'function dismissIsland(ev){',
       '  if(ev&&ev.stopPropagation)ev.stopPropagation();',
-      '  try{if(window.Mach&&window.Mach.overlay){if(window.Mach.overlay.postMessage)window.Mach.overlay.postMessage({type:"dismissed"});if(window.Mach.overlay.dismiss)window.Mach.overlay.dismiss();}}catch(e){}',
+      '  emitStateToApp(false,"dismiss");',
+      '  try{if(vid){vid.pause();vid.removeAttribute("src");vid.load();}}catch(e){}',
+      '  try{if(window.Mach&&window.Mach.overlay){post({type:"dismissed"});if(window.Mach.overlay.dismiss)window.Mach.overlay.dismiss();}}catch(e){}',
       '}',
-      'function cleanRoute(r){r=String(r||"browse.html").trim();while(r.indexOf("./")===0)r=r.slice(2);if(r.charAt(0)==="/")r=r.slice(1);return r||"browse.html";}',
-      'function openRoute(route){',
-      '  try{if(window.Mach&&window.Mach.overlay&&window.Mach.overlay.openApp){window.Mach.overlay.openApp(cleanRoute(route));}}catch(e){}',
+      'function scheduleHudHide(){',
+      '  if(hudTimer)clearTimeout(hudTimer);',
+      '  hud.classList.remove("is-hidden");',
+      '  if(vid&&!vid.paused){hudTimer=setTimeout(function(){hud.classList.add("is-hidden");},2600);}',
+      '}',
+      'function resizeNow(){',
+      '  if(!window.Mach||!window.Mach.overlay||!window.Mach.overlay.resize)return;',
+      '  if(viewMode==="compact"){window.Mach.overlay.resize(308,54,{immediate:true});return;}',
+      '  if(st.mode==="horrorGrid"){window.Mach.overlay.resize(344,274,{immediate:true});return;}',
+      '  if(st.mode==="invite"){window.Mach.overlay.resize(340,152,{immediate:true});return;}',
+      '  if(viewMode==="full"){',
+      '    var fw=Math.max(340,Math.min(720,(disp.widthDp||390)-8));',
+      '    var fh=Math.max(210,Math.min(480,Math.round(fw*9/16)+22));',
+      '    window.Mach.overlay.resize(fw,fh,{immediate:true});',
+      '    return;',
+      '  }',
+      '  window.Mach.overlay.resize(352,276,{immediate:true});',
+      '}',
+      'function loadMediaSource(){',
+      '  if(st.mode!=="media"||!vid)return;',
+      '  var src=String(st.streamUrl||"");',
+      '  if(!src)return;',
+      '  if(vid.getAttribute("data-src")===src)return;',
+      '  vid.setAttribute("data-src",src);',
+      '  vid.src=src;',
+      '  vid.playbackRate=Number(st.speed||1);',
+      '  vid.muted=!!st.muted;',
+      '  vid.style.objectFit=FIT[fitIdx];',
+      '  vid.onloadedmetadata=function(){',
+      '    if(isFinite(vid.duration)&&vid.duration>1){',
+      '      var t=Number(st.elapsedSec||0);',
+      '      if(t>0&&t<vid.duration-1)try{vid.currentTime=t;}catch(e){}',
+      '      byId("liTimeDur").textContent=fmt(vid.duration);',
+      '    }',
+      '    if(st.isPlaying!==false){vid.play().catch(function(){});}',
+      '  };',
+      '  vid.onerror=function(){',
+      '    if(st.fallbackStreamUrl&&vid.getAttribute("data-tried-fb")!=="1"){',
+      '      vid.setAttribute("data-tried-fb","1");',
+      '      vid.src=st.fallbackStreamUrl;',
+      '      vid.load();',
+      '      vid.play().catch(function(){});',
+      '    }',
+      '  };',
+      '  vid.load();',
+      '}',
+      'function syncButtons(){',
+      '  var playing=vid?!vid.paused:!!st.isPlaying;',
+      '  var icon=playing?"❚❚":"▶";',
+      '  byId("liMiniPlayBtn").textContent=icon;',
+      '  byId("liBtnToggle").textContent=icon;',
+      '  byId("liBtnVideoToggle").textContent=icon;',
+      '  byId("liBtnMute").textContent=(vid&&vid.muted)?"🔇":"🔊";',
+      '  byId("liBtnFit").textContent=FIT[fitIdx]==="cover"?"Zoom":FIT[fitIdx]==="fill"?"Fill":"Fit";',
       '}',
       'function renderHorrorGrid(){',
-      '  var grid=byId("liHorrorGrid");',
-      '  if(!grid)return;',
-      '  grid.innerHTML="";',
+      '  var grid=byId("liHorrorGrid");if(!grid)return;grid.innerHTML="";',
       '  var list=Array.isArray(st.horrorItems)?st.horrorItems.slice(0,3):[];',
       '  for(var i=0;i<list.length;i++){',
       '    (function(item){',
-      '      var card=document.createElement("button");',
-      '      card.type="button";',
-      '      card.className="li-horror-card";',
-      '      var img=document.createElement("img");',
-      '      img.className="li-horror-img";',
-      '      img.src=item.poster||"./public/assets/images/loona-icon-christmas.jpg";',
-      '      img.alt=item.title||"";',
-      '      var nm=document.createElement("div");',
-      '      nm.className="li-horror-name";',
-      '      nm.textContent=item.title||"Horror Movie";',
-      '      var yr=document.createElement("div");',
-      '      yr.className="li-horror-yr";',
-      '      yr.textContent=item.year||"Horror";',
+      '      var card=document.createElement("button");card.type="button";card.className="li-horror-card";',
+      '      var img=document.createElement("img");img.className="li-horror-img";img.src=item.poster||"./public/assets/images/loona-icon-christmas.jpg";',
+      '      var nm=document.createElement("div");nm.className="li-horror-name";nm.textContent=item.title||"Horror";',
+      '      var yr=document.createElement("div");yr.className="li-horror-yr";yr.textContent=item.year||"Horror";',
       '      card.appendChild(img);card.appendChild(nm);card.appendChild(yr);',
-      '      card.onclick=function(e){if(e&&e.stopPropagation)e.stopPropagation();openRoute(item.route||"browse.html");};',
+      '      card.onclick=function(e){e.stopPropagation();openRoute(item.route||"browse.html");};',
       '      grid.appendChild(card);',
       '    })(list[i]);',
       '  }',
       '}',
-      'function renderQueue(){',
-      '  var listEl=byId("liNextList");',
-      '  if(!listEl)return;',
-      '  listEl.innerHTML="";',
-      '  var q=Array.isArray(st.queue)?st.queue.slice(0,3):[];',
-      '  for(var i=0;i<q.length;i++){',
-      '    (function(item){',
-      '      var btn=document.createElement("button");',
-      '      btn.type="button";',
-      '      btn.className="li-next-row";',
-      '      var im=document.createElement("img");',
-      '      im.className="li-next-thumb";',
-      '      im.src=item.thumb||st.poster||"./public/assets/images/loona-icon-christmas.jpg";',
-      '      var meta=document.createElement("div");',
-      '      meta.className="li-next-meta";',
-      '      var tt=document.createElement("div");',
-      '      tt.className="li-next-title";',
-      '      tt.textContent=item.title||"";',
-      '      var sb=document.createElement("div");',
-      '      sb.className="li-next-sub";',
-      '      sb.textContent=item.sub||"";',
-      '      meta.appendChild(tt);meta.appendChild(sb);',
-      '      btn.appendChild(im);btn.appendChild(meta);',
-      '      btn.onclick=function(e){',
-      '        if(e&&e.stopPropagation)e.stopPropagation();',
-      '        try{if(window.Mach&&window.Mach.overlay&&window.Mach.overlay.postMessage){window.Mach.overlay.postMessage({type:"playQueueItem",epKey:item.epKey,episodeIndex:item.episodeIndex,route:item.route});}}catch(err){}',
-      '      };',
-      '      listEl.appendChild(btn);',
-      '    })(q[i]);',
-      '  }',
-      '}',
       'function render(){',
-      '  shell.className=expanded?"li-shell is-expanded":"li-shell";',
-      '  var title=st.title||(st.mode==="horrorGrid"?"Horror Catalog":"Loona");',
-      '  var sub=st.subtitle||(st.mode==="horrorGrid"?"3 Horror Picks · Tap to expand":"Now Playing");',
+      '  shell.classList.toggle("is-compact",viewMode==="compact");',
+      '  shell.classList.toggle("is-full",viewMode==="full"&&st.mode==="media");',
       '  var art=st.poster||"./public/assets/images/loona-icon-christmas.jpg";',
-      '  byId("liTitleSmall").textContent=title;',
-      '  byId("liSubSmall").textContent=sub;',
-      '  byId("liArtSmall").src=art;',
-      '  byId("liTitleBig").textContent=title;',
-      '  byId("liSubBig").textContent=sub;',
-      '  byId("liArtBig").src=art;',
-      '  var wavePaused=(!st.isPlaying||st.mode==="horrorGrid");',
-      '  byId("liWave").className=wavePaused?"li-wave is-paused":"li-wave";',
-      '  byId("liWaveBig").className=wavePaused?"li-wave is-big is-paused":"li-wave is-big";',
+      '  byId("liMiniArt").src=art;byId("liArt").src=art;',
+      '  byId("liMiniTitle").textContent=st.title||"Loona";',
+      '  byId("liMiniSub").textContent=st.subtitle||"Tap to watch";',
+      '  byId("liTitle").textContent=st.title||"Loona";',
+      '  byId("liSub").textContent=st.subtitle||"";',
+      '  byId("liVhudTitle").textContent=st.title||"Loona";',
+      '  byId("liVideoStage").style.display=(st.mode==="media")?"block":"none";',
+      '  byId("liMediaFoot").style.display=(st.mode==="media")?"flex":"none";',
+      '  byId("liBtnFull").style.display=(st.mode==="media")?"flex":"none";',
+      '  byId("liBtnShrink").style.display=(viewMode==="full")?"inline-flex":"none";',
+      '  byId("liBtnFullOpen").style.display=(viewMode==="full")?"inline-flex":"none";',
+      '  byId("liBtnFullCloseX").style.display=(viewMode==="full")?"flex":"none";',
       '  byId("liHorrorWrap").style.display=(st.mode==="horrorGrid")?"flex":"none";',
       '  byId("liInviteBox").style.display=(st.mode==="invite")?"flex":"none";',
-      '  byId("liScrubRow").style.display=(st.mode==="media")?"flex":"none";',
-      '  byId("liControlsRow").style.display=(st.mode==="media")?"flex":"none";',
-      '  byId("liNextSection").style.display=(st.mode==="media"&&queueOpen&&st.queue&&st.queue.length)?"flex":"none";',
-      '  if(st.mode==="horrorGrid"){renderHorrorGrid();}',
-      '  else if(st.mode==="media"){',
-      '    byId("liTimeCur").textContent=fmt(st.elapsedSec);',
-      '    byId("liTimeDur").textContent=fmt(st.durationSec);',
-      '    byId("liFill").style.width=Math.max(0,Math.min(100,Number(st.percent)||0))+"%";',
-      '    byId("liBtnToggle").textContent=st.isPlaying?"❚❚":"▶";',
-      '    if(queueOpen)renderQueue();',
-      '  }',
+      '  if(st.mode==="horrorGrid")renderHorrorGrid();',
+      '  if(st.mode==="media"){loadMediaSource();syncButtons();scheduleHudHide();}',
       '  resizeNow();',
       '}',
-      'byId("liCompactTap").onclick=function(){expanded=true;render();};',
-      'byId("liHeadTap").onclick=function(){expanded=!expanded;render();};',
+      'if(vid){',
+      '  vid.addEventListener("timeupdate",function(){',
+      '    if(!isFinite(vid.duration)||vid.duration<=0)return;',
+      '    if(!isSeeking){byId("liScrubber").value=String((vid.currentTime/vid.duration)*100);}',
+      '    byId("liTimeCur").textContent=fmt(vid.currentTime);',
+      '    byId("liTimeDur").textContent=fmt(vid.duration);',
+      '    emitVideoSyncToWifi("time_tick",false);',
+      '    if(Math.floor(vid.currentTime)%2===0)emitStateToApp(false,"tick");',
+      '  });',
+      '  vid.addEventListener("play",function(){st.isPlaying=true;syncButtons();scheduleHudHide();emitStateToApp(true,"play");});',
+      '  vid.addEventListener("pause",function(){st.isPlaying=false;syncButtons();scheduleHudHide();emitStateToApp(true,"pause");});',
+      '  vid.addEventListener("ended",function(){emitStateToApp(true,"ended");post({type:"nextTrack"});});',
+      '}',
+      'function togglePlay(e){if(e&&e.stopPropagation)e.stopPropagation();if(vid&&vid.getAttribute("src")){if(vid.paused)vid.play().catch(function(){});else vid.pause();}else{post({type:"togglePlay"});}syncButtons();}',
+      'function seekBy(sec,e){if(e&&e.stopPropagation)e.stopPropagation();if(!vid||!isFinite(vid.duration))return;vid.currentTime=Math.max(0,Math.min(vid.duration-0.5,vid.currentTime+sec));emitStateToApp(true,sec<0?"dt_back":"dt_fwd");scheduleHudHide();}',
+      'function openAppFromMedia(e){if(e&&e.stopPropagation)e.stopPropagation();emitStateToApp(false,"openApp");try{if(vid){vid.pause();}}catch(err){}openRoute(st.route||"play.html");}',
+      'byId("liCompactTap").onclick=function(){viewMode="expanded";render();};',
+      'byId("liHeadTap").onclick=function(){viewMode=(viewMode==="compact")?"expanded":"compact";render();};',
+      'byId("liBtnFull").onclick=function(e){e.stopPropagation();viewMode="full";render();};',
+      'byId("liBtnShrink").onclick=function(e){e.stopPropagation();viewMode="expanded";render();};',
+      'byId("liVideoStage").onclick=function(){if(hud.classList.contains("is-hidden"))scheduleHudHide();else hud.classList.add("is-hidden");};',
+      'byId("liMiniPlayBtn").onclick=togglePlay;',
+      'byId("liBtnToggle").onclick=togglePlay;',
+      'byId("liBtnVideoToggle").onclick=togglePlay;',
+      'byId("liBtnBack10").onclick=function(e){seekBy(-10,e);};',
+      'byId("liBtnFwd10").onclick=function(e){seekBy(10,e);};',
+      'byId("liBtnMute").onclick=function(e){e.stopPropagation();if(vid){vid.muted=!vid.muted;}syncButtons();scheduleHudHide();};',
+      'byId("liBtnFit").onclick=function(e){e.stopPropagation();fitIdx=(fitIdx+1)%FIT.length;if(vid)vid.style.objectFit=FIT[fitIdx];syncButtons();emitStateToApp(true,"fit");scheduleHudHide();};',
+      'byId("liScrubber").oninput=function(e){e.stopPropagation();isSeeking=true;if(vid&&isFinite(vid.duration)){vid.currentTime=(Number(e.target.value)/100)*vid.duration;}};',
+      'byId("liScrubber").onchange=function(e){e.stopPropagation();isSeeking=false;emitStateToApp(true,"seek");scheduleHudHide();};',
+      'byId("liBtnPrev").onclick=function(e){e.stopPropagation();post({type:"prevTrack"});};',
+      'byId("liBtnNext").onclick=function(e){e.stopPropagation();post({type:"nextTrack"});};',
+      'byId("liBtnOpen").onclick=openAppFromMedia;',
+      'byId("liBtnFullOpen").onclick=openAppFromMedia;',
+      'byId("liMiniCloseX").onclick=dismissIsland;',
       'byId("liBtnCloseX").onclick=dismissIsland;',
-      'byId("liBtnToggle").onclick=function(e){e.stopPropagation();st.isPlaying=!st.isPlaying;render();try{if(window.Mach&&window.Mach.overlay)window.Mach.overlay.postMessage({type:"togglePlay"});}catch(err){}};',
-      'byId("liBtnPrev").onclick=function(e){e.stopPropagation();try{if(window.Mach&&window.Mach.overlay)window.Mach.overlay.postMessage({type:"prevTrack"});}catch(err){}};',
-      'byId("liBtnNext").onclick=function(e){e.stopPropagation();try{if(window.Mach&&window.Mach.overlay)window.Mach.overlay.postMessage({type:"nextTrack"});}catch(err){}};',
-      'byId("liBtnQueue").onclick=function(e){e.stopPropagation();queueOpen=!queueOpen;render();};',
-      'byId("liBtnOpen").onclick=function(e){e.stopPropagation();openRoute(st.route||"play.html");};',
-      'byId("liBtnAccept").onclick=function(e){if(e&&e.stopPropagation)e.stopPropagation();var r=(st.invite&&st.invite.joinRoute)||st.route||"browse.html?joinInvite=1";try{if(window.Mach&&window.Mach.overlay&&window.Mach.overlay.postMessage){window.Mach.overlay.postMessage({type:"acceptInvite",invite:st.invite||null,route:cleanRoute(r)});}}catch(err){}openRoute(r);setTimeout(function(){dismissIsland();},320);};',
-      'byId("liBtnDecline").onclick=function(e){e.stopPropagation();try{if(window.Mach&&window.Mach.overlay)window.Mach.overlay.postMessage({type:"declineInvite"});}catch(err){}dismissIsland();};',
+      'byId("liBtnFullCloseX").onclick=dismissIsland;',
+      'byId("liBtnAccept").onclick=function(e){if(e&&e.stopPropagation)e.stopPropagation();var r=(st.invite&&st.invite.joinRoute)||st.route||"browse.html?joinInvite=1";post({type:"acceptInvite",invite:st.invite||null,route:cleanRoute(r)});openRoute(r);setTimeout(function(){dismissIsland();},320);};',
+      'byId("liBtnDecline").onclick=function(e){e.stopPropagation();post({type:"declineInvite"});dismissIsland();};',
+      'if(window.Mach&&window.Mach.overlay&&window.Mach.overlay.getDisplaySize){',
+      '  window.Mach.overlay.getDisplaySize().then(function(d){if(d&&d.widthDp){disp=d;if(viewMode==="full")resizeNow();}}).catch(function(){});',
+      '}',
       'if(window.Mach&&window.Mach.overlay&&window.Mach.overlay.onMessage){',
       '  window.Mach.overlay.onMessage(function(m){',
       '    if(m&&m.type==="updateState"&&m.state){',
       '      st=Object.assign({},st,m.state);',
-      '      if(typeof m.state.expandedInitially==="boolean"&&m.forceExpand)expanded=m.state.expandedInitially;',
+      '      if(m.forceExpand&&m.state.viewMode)viewMode=m.state.viewMode;',
+      '      else if(m.forceExpand&&typeof m.state.expandedInitially==="boolean")viewMode=m.state.expandedInitially?"expanded":"compact";',
       '      render();',
       '    }',
       '  });',
@@ -332,33 +461,34 @@
       '})();',
     ].join('');
 
-    return { html: html, css: css, js: scriptParts };
+    return { html: html, css: css, js: js };
   }
 
   async function renderIsland(state, expandedInitially, forceRecreate) {
     var mode = state.mode || (state.invite ? 'invite' : (state.horrorItems ? 'horrorGrid' : 'media'));
+    var viewMode = state.viewMode || (expandedInitially ? 'expanded' : 'compact');
     lastOverlayState = Object.assign({}, state, {
       mode: mode,
-      expandedInitially: Boolean(expandedInitially),
+      viewMode: viewMode,
+      expandedInitially: viewMode !== 'compact',
     });
     if (!hasOverlay()) return false;
     bindOverlayMessages();
 
-    // Update in place whenever active and same mode (zero blinking!)
     if (!forceRecreate && islandActive && activeMode === mode && typeof root.Mach.overlay.postMessage === 'function') {
       try {
         await root.Mach.overlay.postMessage({
           type: 'updateState',
           state: lastOverlayState,
-          forceExpand: false,
+          forceExpand: Boolean(state.forceExpand),
         });
         return true;
       } catch (_) {}
     }
 
     var bundle = buildIslandBundle(lastOverlayState);
-    var initW = expandedInitially ? (mode === 'horrorGrid' ? 344 : 340) : 304;
-    var initH = expandedInitially ? (mode === 'horrorGrid' ? 274 : (mode === 'invite' ? 152 : 162)) : 52;
+    var initW = viewMode === 'full' ? 382 : (expandedInitially ? (mode === 'horrorGrid' ? 344 : 352) : 308);
+    var initH = viewMode === 'full' ? 240 : (expandedInitially ? (mode === 'horrorGrid' ? 274 : (mode === 'invite' ? 152 : 276)) : 54);
 
     try {
       var res = await root.Mach.overlay.show({
@@ -375,7 +505,7 @@
         css: bundle.css,
         js: bundle.js,
       });
-      if (res && res.ok === false && res.needsPermissionPrompt && typeof root.Mach.overlay.requestPermission === 'function') {
+      if (res && res.ok === false && res.needsPermissionPrompt) {
         return false;
       }
       islandActive = true;
@@ -387,8 +517,12 @@
     }
   }
 
-  async function showOrUpdateMediaIsland(state, expandedInitially) {
-    return renderIsland(Object.assign({}, state, { mode: 'media' }), Boolean(expandedInitially), false);
+  async function showOrUpdateMediaIsland(state, expandedInitially, forceRecreate) {
+    return renderIsland(
+      Object.assign({}, state, { mode: 'media' }),
+      Boolean(expandedInitially),
+      Boolean(forceRecreate)
+    );
   }
 
   async function showHorrorCatalogIsland(horrorItems, expandedInitially) {
@@ -460,6 +594,8 @@
     showOrUpdateMediaIsland: showOrUpdateMediaIsland,
     showHorrorCatalogIsland: showHorrorCatalogIsland,
     showInviteIsland: showInviteIsland,
+    readHandoffSnapshot: readHandoffSnapshot,
+    saveHandoffSnapshot: saveHandoffSnapshot,
     dismiss: dismiss,
   };
 })(window);
