@@ -196,4 +196,83 @@
     updateForegroundMonitoringCopy: updateForegroundMonitoringCopy,
     bootstrapMachRuntime: bootstrapMachRuntime,
   };
+
+  /* === LOONA_MUTABLE_AUTO_UPDATER (runs automatically so Mutable APKs never need manual reload) === */
+  (function installLoonaMutableAutoUpdater() {
+    if (root.__loonaMutableAutoInstalled) return;
+    root.__loonaMutableAutoInstalled = true;
+    var VER_KEY = "loona_mutable_active_ver_code_v1";
+    var LOCK_KEY = "loona_mutable_reload_lock_v1";
+    var MANIFEST_URL = "https://loona.getmach.cloud/mach-update-manifest.json";
+    var busy = false;
+    function isVideoPlaying() {
+      try {
+        var vids = document.querySelectorAll("video");
+        for (var i = 0; i < vids.length; i++) {
+          if (!vids[i].paused && !vids[i].ended && vids[i].readyState >= 2) return vids[i];
+        }
+      } catch (_) {}
+      return null;
+    }
+    async function checkAndApply() {
+      if (busy || (root.navigator && root.navigator.onLine === false)) return;
+      if (root.location && root.location.protocol !== "https:" && root.location.protocol !== "http:") return;
+      busy = true;
+      try {
+        var r = await fetch(MANIFEST_URL + "?_t=" + Date.now(), { cache: "no-store" });
+        if (!r.ok) return;
+        var man = await r.json();
+        var remoteCode = Number((man && man.versionCode) || 0) || 0;
+        var remoteVer = String((man && man.version) || "");
+        if (!remoteCode && !remoteVer) return;
+        var savedCode = Number((root.localStorage && root.localStorage.getItem(VER_KEY)) || 0) || 0;
+        if (!savedCode) {
+          // First time tracking: record current live manifest versionCode (avoid spurious reload on first paint)
+          if (root.localStorage) root.localStorage.setItem(VER_KEY, String(remoteCode));
+          return;
+        }
+        if (remoteCode > savedCode) {
+          var lockVal = remoteVer + ":" + remoteCode;
+          if (root.sessionStorage && root.sessionStorage.getItem(LOCK_KEY) === lockVal) return;
+          if (root.caches && root.caches.keys) {
+            var keys = await root.caches.keys();
+            await Promise.all(keys.map(function (k) { return root.caches.delete(k).catch(function () {}); }));
+          }
+          if (root.navigator && root.navigator.serviceWorker && root.navigator.serviceWorker.getRegistrations) {
+            var regs = await root.navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map(function (reg) { return reg.update().catch(function () {}); }));
+          }
+          var files = Array.isArray(man.files) ? man.files : [];
+          await Promise.all(files.map(function (f) {
+            return fetch("./" + String(f).replace(/^\.?\//, "") + "?_u=" + remoteCode, { cache: "reload" }).catch(function () {});
+          }));
+          if (root.localStorage) root.localStorage.setItem(VER_KEY, String(remoteCode));
+          var doReload = function () {
+            try { if (root.sessionStorage) root.sessionStorage.setItem(LOCK_KEY, lockVal); } catch (_) {}
+            try { root.location.reload(); } catch (_) {}
+          };
+          var playingVid = isVideoPlaying();
+          if (playingVid) {
+            playingVid.addEventListener("ended", doReload, { once: true });
+          } else {
+            doReload();
+          }
+        }
+      } catch (_) {} finally {
+        busy = false;
+      }
+    }
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", function () { setTimeout(checkAndApply, 800); }, { once: true });
+    } else {
+      setTimeout(checkAndApply, 800);
+    }
+    root.addEventListener("online", checkAndApply);
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible") checkAndApply();
+    });
+    setInterval(function () {
+      if (document.visibilityState === "visible") checkAndApply();
+    }, 60000);
+  })();
 })(window);

@@ -1,14 +1,26 @@
 {
   "projectSlug": "loona",
-  "version": "3.2.1",
-  "versionCode": 304,
-  "releasedAt": "2026-12-25T04:11:38.257Z",
+  "version": "3.2.2",
+  "versionCode": 305,
+  "releasedAt": "2026-12-25T04:19:07.900Z",
   "entry": "index.html",
   "keepNativeBridges": true,
+  "files": [
+    "index.html",
+    "browse.html",
+    "browse.css",
+    "browse.js",
+    "play.html",
+    "play.js",
+    "js/opfs.js",
+    "js/api.js",
+    "js/mach-config.js",
+    "sw.js"
+  ],
   "notes": [
-    "MadHata-style direct Web OPFS downloading (createWritable) & blob: playback via URL.createObjectURL(file.slice(...))",
-    "100% backward-compatible with all existing Loona OPFS, IndexedDB, and native APK downloads (zero null records)",
-    "Dual HTTP 206 streaming proxy fallback (movies-worker + chartdrama-api + direct) with live MB/s speed & magic-byte checks",
-    "Borderless minimalist Library & Downloads, instant empty state on last delete, and full episode fetch"
+    "True auto-applying Mutable App watcher (zero manual reload required)",
+    "Engine-wide custom broken video & image fallback with smart non-disruptive retry",
+    "MadHata-style Web OPFS streaming & blob: playback keeping all existing downloads intact",
+    "Borderless minimalist Library & Downloads, instant empty state on last delete, full episode fetch"
   ]
 }
