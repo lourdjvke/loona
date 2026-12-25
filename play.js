@@ -857,6 +857,7 @@
         while (localCandidates.length > 0) {
           var nextLocal = localCandidates.shift();
           if (nextLocal && playVideo.src !== nextLocal) {
+            if (nextLocal.indexOf('blob:') === 0) playbackState.activeBlobUrl = nextLocal;
             playVideo.addEventListener('error', activeVideoErrorHandler, { once: true });
             playVideo.src = nextLocal;
             playVideo.load();

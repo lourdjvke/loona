@@ -3,8 +3,8 @@
  * Precaches static shell, scripts, styles, ./public/assets images, and offline video assets
  * to enable 100% offline navigation (with query params), OPFS download lookup, and playback.
  */
-var CACHE_NAME = 'loona-v16';
-var RUNTIME_CACHE = 'loona-runtime-v16';
+var CACHE_NAME = 'loona-v17';
+var RUNTIME_CACHE = 'loona-runtime-v17';
 
 var PRECACHE_URLS = [
   './',
@@ -113,7 +113,7 @@ self.addEventListener('fetch', function (event) {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
   // Never cache direct video stream / download endpoints
-  if (url.pathname.indexOf('/api/stream') !== -1) return;
+  if (url.pathname.indexOf('/api/stream') !== -1 || (url.hostname.indexOf('chartdrama-api') !== -1 && url.pathname.indexOf('/watch') !== -1)) return;
   // Bypass Mach native virtual media, OPFS byte-range, LAN proxy & mutable bundles
   if (url.pathname.indexOf('/__mach_media__') === 0 || url.pathname.indexOf('/__mach_opfs__') === 0 || url.pathname.indexOf('/__mach_file__') === 0 || url.pathname.indexOf('/__mach_lan__') === 0 || url.pathname.indexOf('/__mach_mutable__') === 0) return;
 

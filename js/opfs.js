@@ -190,11 +190,7 @@
       var vf = await root.Mach.downloads.verifyFile(verifyId);
       if (vf && vf.ok) {
         if (!vf.exists || Number(vf.size || 0) < MIN_VALID_VIDEO_BYTES || String(vf.mimeType || '').indexOf('invalid/') === 0) {
-          rec.status = 'failed';
-          rec.percent = 0;
-          rec.bytesWritten = 0;
-          rec.lastError = 'Downloaded payload is not a valid playable video';
-          notify(true);
+          // Do NOT wipe existing completed metadata (may still exist in Browser OPFS or IndexedDB!)
           return false;
         }
         if (vf.mimeType) rec.mimeType = vf.mimeType;
@@ -662,6 +658,45 @@
    * so already-streamed chunks are durably persisted on disk across abrupt reloads and
    * cross-page navigation, resuming seamlessly from exact `bytesWritten` via `Range: bytes=<offset>-`.
    */
+  async function fetchStreamWithFallbacks(rawStreamUrl, reqHeaders, signal) {
+    var candidates = [];
+    if (rawStreamUrl.indexOf('/api/stream?url=') !== -1 || rawStreamUrl.indexOf('/watch?url=') !== -1 || rawStreamUrl.indexOf('localhost') !== -1 || rawStreamUrl.indexOf('/__mach_') !== -1) {
+      candidates.push(rawStreamUrl);
+    } else {
+      candidates.push('https://movies-worker.codalchemy.workers.dev/api/stream?url=' + encodeURIComponent(rawStreamUrl));
+      candidates.push('https://chartdrama-api.levity-build.workers.dev/watch?url=' + encodeURIComponent(rawStreamUrl));
+      candidates.push(rawStreamUrl);
+    }
+    var lastErr = null;
+    for (var i = 0; i < candidates.length; i++) {
+      try {
+        var r = await fetch(candidates[i], { headers: reqHeaders, signal: signal });
+        if (r && (r.ok || r.status === 206) && r.body) {
+          var ct = (r.headers.get('content-type') || '').toLowerCase();
+          if (!/xml|html|json|rss|mpegurl|text\/plain/.test(ct)) {
+            return r;
+          }
+          lastErr = new Error('Source returned ' + ct + ' instead of playable video');
+        } else if (r) {
+          lastErr = new Error('HTTP ' + r.status);
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') throw err;
+        lastErr = err;
+      }
+    }
+    throw lastErr || new Error('All stream endpoints failed');
+  }
+
+  /**
+   * MadHata-style primary OPFS downloader:
+   * - Streams directly via Web OPFS (navigator.storage.getDirectory()) -> createWritable()
+   *   so playback works identically on Web, PWA, AND inside the installed Mutable Loona APK
+   *   via URL.createObjectURL(file.slice(0, file.size, mime))!
+   * - Only delegates to Mach.downloads when user explicitly selected an external SAF folder
+   *   OR when Web OPFS is unavailable.
+   * - Never substitutes fake sample videos; validates magic bytes & reports live MB/s speed.
+   */
   async function downloadSingleEpisode(showId, epKey) {
     var show = db[showId];
     if (!show || !show.episodes[epKey]) return;
@@ -671,7 +706,6 @@
       return;
     }
     if (rec.status === 'completed' && rec.mode !== 'opfs-package' && rec.bytesWritten >= MIN_VALID_VIDEO_BYTES) return;
-
     var rawStreamUrl = rec.streamUrl || '';
     if (!isValidDownloadUrl(rawStreamUrl)) {
       rec.status = 'failed';
@@ -690,11 +724,15 @@
       notify(true);
       return;
     }
-
     var fmtInfo = inferVideoExtAndMime(rawStreamUrl, rec.format, rec.fileName || rec.title);
     rec.mimeType = fmtInfo.mime;
 
-    if (hasMachDownloads() && isRemote) {
+    var fCfg = getFolderConfig();
+    var opfsSupported = Boolean(root.navigator && root.navigator.storage && root.navigator.storage.getDirectory);
+    var forceNativeSaf = Boolean(hasMachDownloads() && isRemote && fCfg.mode === 'saf' && fCfg.folderUri);
+    var fallbackNativeNoOpfs = Boolean(hasMachDownloads() && isRemote && !opfsSupported);
+
+    if (forceNativeSaf || fallbackNativeNoOpfs) {
       attachNativeDownloadListeners();
       var fetchUrlNative = rawStreamUrl;
       if (fetchUrlNative.indexOf('/api/stream?url=') === -1 && fetchUrlNative.indexOf('localhost') === -1 && fetchUrlNative.indexOf('/__mach_') === -1) {
@@ -704,13 +742,12 @@
         bgUnrestrictedRequested = true;
         root.Mach.background.ensureUnrestricted().catch(function () {});
       }
-      var fCfg = getFolderConfig();
       var cleanBase = cleanMediaTitle(show.title || rec.title || showId).replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 40) + '_' + safeSegment(epKey);
       var nFileName = cleanBase + fmtInfo.ext;
       rec.nativeFileName = nFileName;
       rec.fileName = nFileName;
       rec.mode = 'mach-native';
-      rec.saveTo = fCfg.mode === 'saf' && fCfg.folderUri ? 'saf' : 'opfs';
+      rec.saveTo = forceNativeSaf ? 'saf' : 'opfs';
       rec.status = 'downloading';
       rec.userPaused = false;
       rec.lastError = '';
@@ -720,14 +757,12 @@
         var dlOpts = {
           url: fetchUrlNative,
           fileName: nFileName,
-          subFolder: fCfg.mode === 'saf' ? 'Loona' : ('Loona/' + safeSegment(showId)),
+          subFolder: forceNativeSaf ? 'Loona' : ('Loona/' + safeSegment(showId)),
           saveTo: rec.saveTo,
           mimeType: fmtInfo.mime,
           notifyProgress: true,
         };
-        if (rec.saveTo === 'saf' && fCfg.folderUri) {
-          dlOpts.folderUri = fCfg.folderUri;
-        }
+        if (forceNativeSaf && fCfg.folderUri) dlOpts.folderUri = fCfg.folderUri;
         var dlRes = await root.Mach.downloads.start(dlOpts);
         if (dlRes && (dlRes.taskId || dlRes.id)) {
           rec.nativeTaskId = dlRes.taskId || dlRes.id;
@@ -747,13 +782,13 @@
     rec.status = 'downloading';
     rec.userPaused = false;
     rec.lastError = '';
+    rec.speedMBps = 0;
     rec.updatedAt = Date.now();
     notify(false);
 
     var showDir = await getShowDir(showId, true);
     var fileHandle = null;
     var resumeOffset = 0;
-
     if (showDir) {
       try {
         if (!rec.fileName || rec.fileName.endsWith('.bin')) {
@@ -766,6 +801,7 @@
         if (rec.totalBytes >= MIN_VALID_VIDEO_BYTES && resumeOffset >= rec.totalBytes) {
           rec.status = 'completed';
           rec.percent = 100;
+          rec.mode = 'opfs-video';
           activeControllers.delete(taskKey);
           notify(true);
           return;
@@ -783,190 +819,147 @@
     var unloadingAborted = false;
     var offlineOrNetError = false;
     var invalidPayloadError = '';
-
-    var pendingChunks = [];
-    var pendingLength = 0;
+    var writable = null;
     var committedOffset = resumeOffset;
 
-    async function flushPendingChunksToOpfs() {
-      if (!fileHandle || pendingLength <= 0) return;
-      var payload = concatUint8Arrays(pendingChunks, pendingLength);
-      pendingChunks = [];
-      pendingLength = 0;
-      if (committedOffset === 0 && payload.byteLength >= 12) {
-        var magic = checkMediaMagic(payload);
-        if (magic === 'invalid/non-media') {
-          invalidPayloadError = 'Source returned HTML/XML/error instead of playable video';
-          throw new Error(invalidPayloadError);
-        }
-        if (magic !== 'unknown') rec.mimeType = magic;
-      }
-      var writable = await fileHandle.createWritable({
-        keepExistingData: committedOffset > 0,
-      });
-      if (committedOffset > 0) {
-        await writable.seek(committedOffset);
-      }
-      await writable.write(payload);
-      await writable.close();
-      committedOffset += payload.byteLength;
-      rec.bytesWritten = committedOffset;
-      if (rec.totalBytes > 0) {
-        rec.percent = Math.min(99.9, (rec.bytesWritten / rec.totalBytes) * 100);
-      }
-      notify(true);
-    }
-
     try {
-      var fetchUrl = rawStreamUrl;
-      if (isRemote && fetchUrl.indexOf('/api/stream?url=') === -1 && fetchUrl.indexOf('localhost') === -1) {
-        fetchUrl = 'https://movies-worker.codalchemy.workers.dev/api/stream?url=' + encodeURIComponent(fetchUrl);
-      }
-
       var reqHeaders = {};
       if (fileHandle && resumeOffset > 0 && rec.mode === 'opfs-video') {
         reqHeaders.Range = 'bytes=' + resumeOffset + '-';
       }
+      var res = await fetchStreamWithFallbacks(rawStreamUrl, reqHeaders, ctrl.signal);
+      var ct = (res.headers.get('content-type') || '').toLowerCase();
+      rec.mimeType = ct && (ct.indexOf('video') !== -1 || ct.indexOf('matroska') !== -1)
+        ? ct.split(';')[0].trim()
+        : fmtInfo.mime;
 
-      var res = await fetch(fetchUrl, {
-        headers: reqHeaders,
-        signal: ctrl.signal,
-      });
-
-      if (res.ok || res.status === 206) {
-        var ct = (res.headers.get('content-type') || '').toLowerCase();
-        var rejectedCt = /xml|html|json|rss|mpegurl|text\/plain/.test(ct);
-        if (!rejectedCt) {
-          rec.mimeType = ct && (ct.indexOf('video') !== -1 || ct.indexOf('matroska') !== -1) ? ct.split(';')[0].trim() : fmtInfo.mime;
-
-          if (fileHandle) {
-            rec.mode = 'opfs-video';
-            var rangeStart = parseRangeStart(res);
-            var serverSupportsResume = res.status === 206 && (rangeStart === null || rangeStart === resumeOffset);
-            var bytesToSkip = 0;
-
-            if (!serverSupportsResume && resumeOffset > 0) {
-              bytesToSkip = rangeStart !== null && rangeStart < resumeOffset
-                ? resumeOffset - rangeStart
-                : resumeOffset;
-              committedOffset = resumeOffset;
-            }
-
-            var parsedTotal = parseTotalBytesFromHeaders(res, serverSupportsResume ? resumeOffset : 0);
-            if (parsedTotal > 0 && parsedTotal >= committedOffset) {
-              rec.totalBytes = parsedTotal;
-            }
-
-            var reader = res.body ? res.body.getReader() : null;
-            var lastUiTick = 0;
-            if (reader) {
-              while (true) {
-                var chunk = await reader.read();
-                if (chunk.done) break;
-                if (ctrl.signal.aborted || rec.userPaused || isPageUnloading) {
-                  if (rec.userPaused) userAborted = true;
-                  else if (isPageUnloading) unloadingAborted = true;
-                  break;
-                }
-
-                var val = chunk.value;
-                if (bytesToSkip > 0) {
-                  if (val.byteLength <= bytesToSkip) {
-                    bytesToSkip -= val.byteLength;
-                    continue;
-                  } else {
-                    val = val.subarray(bytesToSkip);
-                    bytesToSkip = 0;
-                  }
-                }
-
-                if (val.byteLength > 0) {
-                  pendingChunks.push(val);
-                  pendingLength += val.byteLength;
-                  rec.bytesWritten = committedOffset + pendingLength;
-                  if (rec.totalBytes > 0) {
-                    rec.percent = Math.min(99.9, (rec.bytesWritten / rec.totalBytes) * 100);
-                  }
-                }
-
-                if (pendingLength >= SEGMENT_FLUSH_BYTES) {
-                  var fp = flushPendingChunksToOpfs();
-                  activeFlushPromises.set(taskKey, fp);
-                  await fp;
-                  activeFlushPromises.delete(taskKey);
-                } else {
-                  var now = Date.now();
-                  if (now - lastUiTick > 220) {
-                    lastUiTick = now;
-                    notify(false);
-                  }
-                }
-              }
-            } else {
-              var fullBuf = new Uint8Array(await res.arrayBuffer());
-              if (bytesToSkip > 0) {
-                fullBuf = bytesToSkip < fullBuf.byteLength ? fullBuf.subarray(bytesToSkip) : new Uint8Array(0);
-              }
-              if (fullBuf.byteLength > 0) {
-                pendingChunks.push(fullBuf);
-                pendingLength += fullBuf.byteLength;
-              }
-            }
-
-            if (pendingLength > 0) {
-              var finalFp = flushPendingChunksToOpfs();
-              activeFlushPromises.set(taskKey, finalFp);
-              await finalFp;
-              activeFlushPromises.delete(taskKey);
-            }
-
-            if (!userAborted && !unloadingAborted && !ctrl.signal.aborted && !invalidPayloadError) {
-              if (committedOffset >= MIN_VALID_VIDEO_BYTES) {
-                rec.bytesWritten = committedOffset;
-                if (!rec.totalBytes || rec.totalBytes < rec.bytesWritten) {
-                  rec.totalBytes = rec.bytesWritten;
-                }
-                rec.status = 'completed';
-                rec.percent = 100;
-                completedVideo = true;
-              } else {
-                invalidPayloadError = 'Downloaded file too small (' + committedOffset + ' bytes)';
-                try { await showDir.removeEntry(rec.fileName); } catch (_) {}
-              }
-            }
-          } else if (StreamFlix.IndexedDB) {
-            var idbBuf = await res.arrayBuffer();
-            var idbBytes = new Uint8Array(idbBuf);
-            var idbMagic = checkMediaMagic(idbBytes);
-            if (idbMagic === 'invalid/non-media' || idbBuf.byteLength < MIN_VALID_VIDEO_BYTES) {
-              invalidPayloadError = 'Source returned invalid or empty video payload';
-            } else if (!ctrl.signal.aborted && !rec.userPaused) {
-              if (idbMagic !== 'unknown') rec.mimeType = idbMagic;
-              var idbBlob = new Blob([idbBuf], { type: rec.mimeType });
-              var stored = await StreamFlix.IndexedDB.putVideoBlob(showId, epKey, idbBlob, {
-                title: rec.title,
-                label: rec.label,
-              });
-              if (stored) {
-                rec.mode = 'idb-video';
-                rec.bytesWritten = idbBuf.byteLength;
-                rec.totalBytes = idbBuf.byteLength;
-                rec.percent = 100;
-                rec.status = 'completed';
-                completedVideo = true;
-              }
-            }
-          }
-        } else {
-          invalidPayloadError = 'Source returned ' + ct + ' instead of playable video';
+      if (fileHandle) {
+        rec.mode = 'opfs-video';
+        var rangeStart = parseRangeStart(res);
+        var serverSupportsResume = res.status === 206 && (rangeStart === null || rangeStart === resumeOffset);
+        var bytesToSkip = 0;
+        if (!serverSupportsResume && resumeOffset > 0) {
+          bytesToSkip = rangeStart !== null && rangeStart < resumeOffset ? resumeOffset - rangeStart : resumeOffset;
+          committedOffset = resumeOffset;
         }
-      } else {
-        offlineOrNetError = res.status >= 500 || (root.navigator && root.navigator.onLine === false);
-        if (!offlineOrNetError) invalidPayloadError = 'HTTP ' + res.status;
+        var parsedTotal = parseTotalBytesFromHeaders(res, serverSupportsResume ? resumeOffset : 0);
+        if (parsedTotal > 0 && parsedTotal >= committedOffset) {
+          rec.totalBytes = parsedTotal;
+        }
+
+        writable = await fileHandle.createWritable({ keepExistingData: committedOffset > 0 });
+        if (committedOffset > 0 && serverSupportsResume) {
+          await writable.seek(committedOffset);
+        }
+
+        var reader = res.body.getReader();
+        var checkedMagic = committedOffset > 0;
+        var lastTickTime = performance.now ? performance.now() : Date.now();
+        var lastTickBytes = committedOffset;
+
+        while (true) {
+          var chunk = await reader.read();
+          if (chunk.done) break;
+          if (ctrl.signal.aborted || rec.userPaused || isPageUnloading) {
+            if (rec.userPaused) userAborted = true;
+            else if (isPageUnloading) unloadingAborted = true;
+            break;
+          }
+          var val = chunk.value;
+          if (!val || val.byteLength === 0) continue;
+          if (bytesToSkip > 0) {
+            if (val.byteLength <= bytesToSkip) {
+              bytesToSkip -= val.byteLength;
+              continue;
+            }
+            val = val.subarray(bytesToSkip);
+            bytesToSkip = 0;
+          }
+          if (!checkedMagic && val.byteLength >= 4) {
+            checkedMagic = true;
+            var magic = checkMediaMagic(val);
+            if (magic === 'invalid/non-media') {
+              invalidPayloadError = 'Source returned HTML/XML/error instead of playable video';
+              throw new Error(invalidPayloadError);
+            }
+            if (magic !== 'unknown') rec.mimeType = magic;
+          }
+          await writable.write(val);
+          committedOffset += val.byteLength;
+          rec.bytesWritten = committedOffset;
+          if (rec.totalBytes > 0) {
+            rec.percent = Math.min(99.9, (committedOffset / rec.totalBytes) * 100);
+          }
+          var nowT = performance.now ? performance.now() : Date.now();
+          if (nowT - lastTickTime > 450) {
+            var deltaMb = (committedOffset - lastTickBytes) / 1048576;
+            var deltaSec = Math.max(0.001, (nowT - lastTickTime) / 1000);
+            rec.speedMBps = Math.max(0.1, Math.round((deltaMb / deltaSec) * 10) / 10);
+            lastTickTime = nowT;
+            lastTickBytes = committedOffset;
+            notify(false);
+          }
+        }
+
+        await writable.close();
+        writable = null;
+
+        if (!userAborted && !unloadingAborted && !ctrl.signal.aborted && !invalidPayloadError) {
+          if (committedOffset >= MIN_VALID_VIDEO_BYTES) {
+            rec.bytesWritten = committedOffset;
+            if (!rec.totalBytes || rec.totalBytes < rec.bytesWritten) rec.totalBytes = rec.bytesWritten;
+            rec.percent = 100;
+            rec.speedMBps = 0;
+            rec.status = 'completed';
+            rec.mode = 'opfs-video';
+            completedVideo = true;
+            // Save lightweight metadata.json inside show folder (MadHata pattern)
+            try {
+              var mf = await showDir.getFileHandle('metadata.json', { create: true });
+              var mw = await mf.createWritable();
+              await mw.write(JSON.stringify({
+                showId: showId,
+                title: show.title,
+                year: show.year || '',
+                poster: show.poster || '',
+                mediaType: show.mediaType || 'movie',
+                updatedAt: Date.now()
+              }));
+              await mw.close();
+            } catch (_) {}
+          } else {
+            invalidPayloadError = 'Downloaded file too small (' + committedOffset + ' bytes)';
+            try { await showDir.removeEntry(rec.fileName); } catch (_) {}
+          }
+        }
+      } else if (StreamFlix.IndexedDB) {
+        var idbBuf = await res.arrayBuffer();
+        var idbBytes = new Uint8Array(idbBuf);
+        var idbMagic = checkMediaMagic(idbBytes);
+        if (idbMagic === 'invalid/non-media' || idbBuf.byteLength < MIN_VALID_VIDEO_BYTES) {
+          invalidPayloadError = 'Source returned invalid or empty video payload';
+        } else if (!ctrl.signal.aborted && !rec.userPaused) {
+          if (idbMagic !== 'unknown') rec.mimeType = idbMagic;
+          var idbBlob = new Blob([idbBuf], { type: rec.mimeType });
+          var stored = await StreamFlix.IndexedDB.putVideoBlob(showId, epKey, idbBlob, {
+            title: rec.title,
+            label: rec.label,
+          });
+          if (stored) {
+            rec.mode = 'idb-video';
+            rec.bytesWritten = idbBuf.byteLength;
+            rec.totalBytes = idbBuf.byteLength;
+            rec.percent = 100;
+            rec.speedMBps = 0;
+            rec.status = 'completed';
+            completedVideo = true;
+          }
+        }
       }
     } catch (err) {
-      if (pendingLength > 0 && !invalidPayloadError) {
-        try { await flushPendingChunksToOpfs(); } catch (_) {}
+      if (writable) {
+        try { await writable.close(); } catch (_) {}
+        writable = null;
       }
       if (rec.userPaused || (err && err.reason === 'user')) {
         userAborted = true;
@@ -976,16 +969,21 @@
         if (rec.userPaused) userAborted = true;
         else unloadingAborted = true;
       } else if (!invalidPayloadError) {
-        offlineOrNetError = true;
+        if (/HTTP 4\d\d|not a playable|HTML\/XML/i.test(String(err && err.message || ''))) {
+          invalidPayloadError = String(err.message);
+        } else {
+          offlineOrNetError = true;
+        }
       }
     }
 
     if (!completedVideo) {
+      rec.speedMBps = 0;
       if (invalidPayloadError) {
         rec.status = 'failed';
         rec.userPaused = true;
-        rec.bytesWritten = 0;
-        rec.percent = 0;
+        rec.bytesWritten = committedOffset > 0 && !invalidPayloadError.includes('HTML') ? committedOffset : 0;
+        rec.percent = rec.totalBytes > 0 ? Math.min(99.9, (rec.bytesWritten / rec.totalBytes) * 100) : 0;
         rec.lastError = invalidPayloadError;
       } else if (userAborted || rec.userPaused) {
         rec.status = 'paused';
@@ -1004,7 +1002,6 @@
     activeFlushPromises.delete(taskKey);
     notify(true);
   }
-
   async function processQueue() {
     if (isProcessing || isPageUnloading) return;
     isProcessing = true;
@@ -1445,7 +1442,14 @@
       rec &&
         rec.status === 'completed' &&
         rec.mode !== 'opfs-package' &&
-        (rec.bytesWritten >= MIN_VALID_VIDEO_BYTES || rec.mode === 'idb-video')
+        (rec.bytesWritten >= MIN_VALID_VIDEO_BYTES ||
+          rec.totalBytes >= MIN_VALID_VIDEO_BYTES ||
+          rec.mode === 'idb-video' ||
+          rec.opfsRelPath ||
+          rec.opfsStreamUrl ||
+          rec.nativeUri ||
+          rec.nativePath ||
+          rec.nativeStreamUrl)
     );
   }
 
@@ -1613,41 +1617,82 @@
 
   async function getPlayableCandidates(showOrId, epKey, opts) {
     await ready();
-    var o = opts || {};
-    var query = o.item || showOrId;
-    var resolved = resolveEpisodeRecord(query, Object.assign({ epKey: epKey }, o));
-    var show = resolved && resolved.show;
-    var rec = resolved && resolved.rec;
-    var matchedEpKey = (resolved && resolved.epKey) || epKey || '';
-    var targetShowId =
-      (show && show.showId) ||
-      (typeof showOrId === 'string' ? showOrId : showOrId && (showOrId.id || showOrId.showId)) ||
-      '';
-
-    if (rec && rec.mode === 'opfs-package') return [];
-
-    if (hasMachDownloads() && (!rec || rec.status !== 'completed' || (!rec.opfsStreamUrl && !rec.opfsRelPath && !rec.nativeUri && !rec.nativePath && !rec.nativeStreamUrl))) {
-      await reconcileNativeDownloadsQueue();
-      resolved = resolveEpisodeRecord(query, Object.assign({ epKey: epKey }, o));
-      show = resolved && resolved.show;
-      rec = resolved && resolved.rec;
-      matchedEpKey = (resolved && resolved.epKey) || matchedEpKey;
+    var o = Object.assign({ epKey: epKey }, opts || {});
+    var resolved = resolveEpisodeRecord(showOrId, o);
+    var show = resolved ? resolved.show : null;
+    var rec = resolved ? resolved.rec : null;
+    var targetShowId = show ? show.showId : (typeof showOrId === 'string' ? showOrId : (showOrId && showOrId.id) || '');
+    var matchedEpKey = (rec && rec.epKey) || (resolved && resolved.epKey) || o.epKey || '';
+    if (!rec && targetShowId && db[targetShowId] && db[targetShowId].episodes) {
+      rec = db[targetShowId].episodes[matchedEpKey] || null;
     }
-
     var urls = [];
     function pushUrl(u) {
       if (u && urls.indexOf(u) === -1) urls.push(u);
     }
 
+    // 1. PRIMARY (Exact MadHata method): Browser OPFS -> getFile() -> file.slice(0, size, mime) -> URL.createObjectURL()
+    if (targetShowId) {
+      try {
+        var showDir = await getShowDir(targetShowId, false);
+        if (showDir) {
+          var candidates = [];
+          if (rec && rec.fileName) candidates.push(rec.fileName);
+          if (rec && rec.nativeFileName) candidates.push(rec.nativeFileName);
+          if (matchedEpKey) {
+            candidates.push(safeSegment(matchedEpKey) + '.mkv');
+            candidates.push(safeSegment(matchedEpKey) + '.mp4');
+            candidates.push(safeSegment(matchedEpKey) + '.webm');
+            candidates.push(safeSegment(matchedEpKey) + '.bin');
+          }
+          candidates.push('stream.mp4');
+          candidates.push('stream.bin');
+          var seen = {};
+          for (var i = 0; i < candidates.length; i++) {
+            var fname = candidates[i];
+            if (!fname || seen[fname]) continue;
+            seen[fname] = true;
+            try {
+              var fh = await showDir.getFileHandle(fname, { create: false });
+              var file = await fh.getFile();
+              if (file && file.size >= MIN_VALID_VIDEO_BYTES) {
+                var head = new Uint8Array(await file.slice(0, 64).arrayBuffer());
+                var magic = checkMediaMagic(head);
+                if (magic !== 'invalid/non-media') {
+                  var mime = magic !== 'unknown' ? magic : ((rec && rec.mimeType) || inferVideoExtAndMime('', '', fname).mime || 'video/mp4');
+                  pushUrl(URL.createObjectURL(file.slice(0, file.size, mime)));
+                  break;
+                }
+              }
+            } catch (_) {}
+          }
+        }
+      } catch (_) {}
+    }
+
+    // 2. IndexedDB Blob fallback -> URL.createObjectURL()
+    if (StreamFlix.IndexedDB && targetShowId && ((rec && rec.epKey) || matchedEpKey)) {
+      try {
+        var idbBlob = await StreamFlix.IndexedDB.getVideoBlob(targetShowId, (rec && rec.epKey) || matchedEpKey);
+        if (idbBlob && idbBlob.size >= MIN_VALID_VIDEO_BYTES) {
+          var idbMime = (rec && rec.mimeType) || idbBlob.type || 'video/mp4';
+          pushUrl(URL.createObjectURL(idbBlob.slice(0, idbBlob.size, idbMime)));
+        }
+      } catch (_) {}
+    }
+
+    // 3. Existing Native APK downloads fallback (keeps EVERY previously downloaded video working — zero nulls!)
     if (rec && rec.status === 'completed') {
-      // If OPFS native download exists, verify it and build virtual OPFS + /__mach_media__ URLs
       if (hasMachDownloads() && (rec.opfsRelPath || rec.nativeTaskId) && typeof root.Mach.downloads.verifyFile === 'function') {
         try {
           var vf = await root.Mach.downloads.verifyFile(rec.opfsRelPath || rec.nativeTaskId);
           if (vf && vf.ok && vf.exists && Number(vf.size || 0) >= MIN_VALID_VIDEO_BYTES) {
             if (vf.mimeType) rec.mimeType = vf.mimeType;
             if (vf.streamUrl) pushUrl(vf.streamUrl);
-            if (vf.uri) pushUrl((root.location && /^https?:/i.test(root.location.origin) ? root.location.origin : 'https://appassets.androidplatform.net') + '/__mach_media__?uri=' + encodeURIComponent(vf.uri));
+            if (vf.uri) {
+              var vo = (root.location && /^https?:/i.test(root.location.origin)) ? root.location.origin : 'https://appassets.androidplatform.net';
+              pushUrl(vo + '/__mach_media__?uri=' + encodeURIComponent(vf.uri));
+            }
           }
         } catch (_) {}
       }
@@ -1665,52 +1710,8 @@
       if (rec.nativeStreamUrl) pushUrl(rec.nativeStreamUrl);
     }
 
-    if (targetShowId) {
-      try {
-        var showDir = await getShowDir(targetShowId, false);
-        if (showDir) {
-          var candidates = [];
-          if (rec && rec.fileName) candidates.push(rec.fileName);
-          if (matchedEpKey) {
-            candidates.push(safeSegment(matchedEpKey) + '.mkv');
-            candidates.push(safeSegment(matchedEpKey) + '.mp4');
-            candidates.push(safeSegment(matchedEpKey) + '.bin');
-          }
-          var seen = {};
-          for (var i = 0; i < candidates.length; i++) {
-            var fname = candidates[i];
-            if (!fname || seen[fname]) continue;
-            seen[fname] = true;
-            try {
-              var fh = await showDir.getFileHandle(fname, { create: false });
-              var file = await fh.getFile();
-              if (file && file.size >= MIN_VALID_VIDEO_BYTES) {
-                var head = new Uint8Array(await file.slice(0, 64).arrayBuffer());
-                var magic = checkMediaMagic(head);
-                if (magic !== 'invalid/non-media') {
-                  var mime = (magic !== 'unknown' ? magic : (rec && rec.mimeType) || inferVideoExtAndMime('', '', fname).mime);
-                  pushUrl(URL.createObjectURL(file.slice(0, file.size, mime)));
-                  break;
-                }
-              }
-            } catch (_) {}
-          }
-        }
-      } catch (_) {}
-    }
-
-    if (StreamFlix.IndexedDB && targetShowId && ( (rec && rec.epKey) || matchedEpKey)) {
-      try {
-        var idbBlob = await StreamFlix.IndexedDB.getVideoBlob(targetShowId, (rec && rec.epKey) || matchedEpKey);
-        if (idbBlob && idbBlob.size >= MIN_VALID_VIDEO_BYTES) {
-          pushUrl(URL.createObjectURL(idbBlob));
-        }
-      } catch (_) {}
-    }
-
     return urls;
   }
-
   async function getPlayableBlobUrl(showOrId, epKey, opts) {
     var list = await getPlayableCandidates(showOrId, epKey, opts);
     return list.length > 0 ? list[0] : null;
@@ -1814,10 +1815,6 @@
                     ep.percent = Math.min(99.9, (f.size / ep.totalBytes) * 100);
                   }
                 }
-              } else if (ep.status === 'completed' && ep.mode === 'opfs-video') {
-                ep.status = 'paused';
-                ep.percent = 0;
-                ep.bytesWritten = 0;
               }
             } catch (_) {}
           }

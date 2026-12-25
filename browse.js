@@ -907,7 +907,7 @@
           probed
         );
         var isOfflineReady = Boolean(
-          opfsRec && opfsRec.status === 'completed' && opfsRec.mode !== 'opfs-package' && opfsRec.bytesWritten > 0
+          opfsRec && opfsRec.status === 'completed' && opfsRec.mode !== 'opfs-package' && (opfsRec.bytesWritten > 0 || opfsRec.totalBytes > 0 || opfsRec.mode === 'idb-video' || opfsRec.opfsRelPath || opfsRec.nativeUri || opfsRec.nativePath || opfsRec.nativeStreamUrl)
         );
         var metaParts = [
           isOfflineReady ? 'Offline Ready' : '',
@@ -944,7 +944,7 @@
         var epIdx = opfsEp.episodeIndex !== undefined ? opfsEp.episodeIndex : Math.max(0, epNum - 1);
         var isMovieEp = Boolean(opfsEp.isMovie || item.mediaType === 'movie');
         var isOfflineReady =
-          opfsEp.status === 'completed' && opfsEp.mode !== 'opfs-package' && (opfsEp.bytesWritten > 0 || opfsEp.mode === 'idb-video');
+          opfsEp.status === 'completed' && opfsEp.mode !== 'opfs-package' && (opfsEp.bytesWritten > 0 || opfsEp.totalBytes > 0 || opfsEp.mode === 'idb-video' || opfsEp.opfsRelPath || opfsEp.nativeUri || opfsEp.nativePath || opfsEp.nativeStreamUrl);
         var sizeBytes = opfsEp.bytesWritten || opfsEp.totalBytes || 0;
         specs.push({
           epKey: opfsEp.epKey,
@@ -1428,7 +1428,7 @@
             e &&
             e.status === 'completed' &&
             e.mode !== 'opfs-package' &&
-            (e.bytesWritten > 0 || e.mode === 'idb-video')
+            (e.bytesWritten > 0 || e.totalBytes > 0 || e.mode === 'idb-video' || e.opfsRelPath || e.nativeUri || e.nativePath || e.nativeStreamUrl)
           );
         }) ||
         opfsAllEps[0] ||
@@ -1774,7 +1774,7 @@
     var epStatusText = ep.status === 'completed'
       ? (ep.quality || '1080p HD') + ' · Ready Offline'
       : ep.status === 'downloading'
-        ? 'Downloading · ' + Math.round(ep.percent) + '%'
+        ? 'Downloading · ' + Math.round(ep.percent) + '%' + (ep.speedMBps > 0 ? ' · ' + ep.speedMBps.toFixed(1) + ' MB/s' : '')
         : ep.status === 'waiting'
           ? 'Waiting network · ' + Math.round(ep.percent) + '%'
           : ep.status === 'paused'

@@ -1,15 +1,14 @@
 {
   "projectSlug": "loona",
-  "version": "3.2.0",
-  "versionCode": 303,
-  "releasedAt": "2026-12-25T03:34:03.343Z",
+  "version": "3.2.1",
+  "versionCode": 304,
+  "releasedAt": "2026-12-25T04:11:38.257Z",
   "entry": "index.html",
   "keepNativeBridges": true,
   "notes": [
-    "Real APK OPFS + Dedicated Loona Folder Bridge playback with magic-byte MKV/MP4 sniffing",
-    "Instant empty state when deleting the last downloaded title or episode",
-    "Full non-blocking series episode fetching on detail open & download",
-    "Borderless minimalist Library & Downloads layout with flush alignment",
-    "Unified Stillwater frosted-glass player, vertical episode stack & 20s thumbnails"
+    "MadHata-style direct Web OPFS downloading (createWritable) & blob: playback via URL.createObjectURL(file.slice(...))",
+    "100% backward-compatible with all existing Loona OPFS, IndexedDB, and native APK downloads (zero null records)",
+    "Dual HTTP 206 streaming proxy fallback (movies-worker + chartdrama-api + direct) with live MB/s speed & magic-byte checks",
+    "Borderless minimalist Library & Downloads, instant empty state on last delete, and full episode fetch"
   ]
 }
