@@ -22,14 +22,18 @@
      1. SPOTLIGHT QUERIES & HONEST IMAGE HELPERS
      ======================================================================== */
   var HERO_SPOTLIGHT_QUERIES = [
+    'Spider-Man: Into the Spider-Verse',
+    'Rick and Morty',
+    'Wednesday',
+    'Arcane',
+    'Stranger Things',
+    'Breaking Bad',
+    'Dune',
+    'The Boys',
+    'Deadpool & Wolverine',
+    'Interstellar',
     'Venom',
     'M3GAN',
-    'Sweetpea',
-    'Ready or Not',
-    'Fellow Travelers',
-    'Red White and Royal Blue',
-    'Elite',
-    'Heartbreak High',
   ];
 
   function toImgSrc(url) {
@@ -650,26 +654,10 @@
      7. DYNAMIC SLIDING HERO CAROUSEL WITH SMOOTH TEXT MORPH
      ======================================================================== */
   function renderHeroDots() {
-    if (!heroDotsWrap) return;
-    heroDotsWrap.innerHTML = '';
-    if (heroCarouselItems.length <= 1) {
+    if (heroDotsWrap) {
+      heroDotsWrap.innerHTML = '';
       heroDotsWrap.hidden = true;
-      return;
     }
-    heroDotsWrap.hidden = false;
-    heroCarouselItems.forEach(function (slideItem, idx) {
-      var dot = document.createElement('button');
-      dot.type = 'button';
-      dot.className = 'hero-dot' + (idx === activeHeroSlide ? ' is-active' : '');
-      dot.setAttribute('data-slide', String(idx));
-      dot.setAttribute('aria-label', slideItem.cleanTitle || 'Slide ' + (idx + 1));
-      dot.addEventListener('click', function () {
-        applyHomeHero(slideItem, idx, true);
-        startHeroAutoSlide();
-        syncUrlState(false);
-      });
-      heroDotsWrap.appendChild(dot);
-    });
   }
 
   function setHeroUnavailableState(subMessage) {
@@ -3249,4 +3237,65 @@
   }
 
   bootstrapBrowsePage();
+})();
+
+/* Peak Loona 3.0 — Snappy CastSheet, Mutable Sync & History Layer Hooks */
+(function () {
+  document.addEventListener('DOMContentLoaded', function () {
+    // Check Mutable Apps update in background when online (non-blocking)
+    try {
+      if (window.Mach && window.Mach.mutable && typeof window.Mach.mutable.syncNow === 'function') {
+        window.Mach.mutable.setConfig({
+          enabled: true,
+          projectSlug: 'loona',
+          hostUrl: 'https://loona.getmach.cloud',
+          autoWatch: true,
+          autoBuild: true
+        });
+        if (navigator.onLine !== false) {
+          setTimeout(function () { window.Mach.mutable.syncNow().catch(function () {}); }, 2500);
+        }
+      }
+    } catch (_) {}
+
+    // Upgrade Watch Together buttons to open reusable borderless frosted-glass CastSheet
+    ['detailWifiBtn', 'homeWifiBtn', 'libWifiBtn'].forEach(function (id) {
+      var btn = document.getElementById(id);
+      if (!btn) return;
+      btn.addEventListener('click', function (e) {
+        if (window.StreamFlix && window.StreamFlix.CastSheet) {
+          e.preventDefault();
+          e.stopPropagation();
+          window.StreamFlix.CastSheet.open({
+            theme: 'dark',
+            getContext: function () {
+              var heroTitleEl = document.getElementById('heroTitle');
+              var detailTitleEl = document.getElementById('detailTitle');
+              var title = (detailTitleEl && detailTitleEl.textContent) || (heroTitleEl && heroTitleEl.textContent) || 'Loona';
+              return { title: title, item: { cleanTitle: title } };
+            }
+          });
+        }
+      }, true);
+    });
+
+    // Enable horizontal Netflix/YouTube-style episode carousel on detail & downloads
+    var epList = document.getElementById('detailEpisodesList');
+    if (epList) epList.classList.add('is-carousel');
+
+    // History Stacking for Browse drawers/modals
+    var detailModal = document.getElementById('detailView');
+    if (detailModal && window.Mach && window.Mach.navigation && window.Mach.navigation.pushLayer) {
+      var mo = new MutationObserver(function () {
+        var open = detailModal.classList.contains('is-open') || !detailModal.hidden;
+        if (open && !window.Mach.navigation.hasLayer('detail-sheet')) {
+          window.Mach.navigation.pushLayer('detail-sheet', function () {
+            var closeBtn = document.getElementById('detailBackBtn');
+            if (closeBtn) closeBtn.click();
+          });
+        }
+      });
+      mo.observe(detailModal, { attributes: true, attributeFilter: ['class', 'hidden'] });
+    }
+  });
 })();

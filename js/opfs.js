@@ -70,6 +70,8 @@
     if (bw > 0) rec.bytesWritten = bw;
     if (tb > 0) rec.totalBytes = tb;
     if (task.streamUrl) rec.nativeStreamUrl = task.streamUrl;
+    if (task.opfsRelPath) rec.opfsRelPath = task.opfsRelPath;
+    if (task.opfsStreamUrl) rec.opfsStreamUrl = task.opfsStreamUrl;
     if (task.uri) rec.nativeUri = task.uri;
     if (task.path) rec.nativePath = task.path;
 
@@ -1211,7 +1213,12 @@
       rec = resolved && resolved.rec;
       matchedEpKey = (resolved && resolved.epKey) || matchedEpKey;
     }
-    if (rec && rec.status === 'completed' && (rec.nativeUri || rec.nativePath || rec.nativeStreamUrl)) {
+    if (rec && rec.status === 'completed' && (rec.opfsStreamUrl || rec.opfsRelPath || rec.nativeUri || rec.nativePath || rec.nativeStreamUrl)) {
+      if (rec.opfsStreamUrl) return rec.opfsStreamUrl;
+      if (rec.opfsRelPath && root.Mach && root.Mach.downloads && typeof root.Mach.downloads.getOpfsUrl === 'function') {
+        var u = root.Mach.downloads.getOpfsUrl(rec.opfsRelPath);
+        if (u) return u;
+      }
       var mediaRef = rec.nativeUri || rec.nativePath;
       if (mediaRef && root.location && root.location.origin && /^https?:/i.test(root.location.origin)) {
         return root.location.origin + '/__mach_media__?uri=' + encodeURIComponent(mediaRef);
@@ -1527,9 +1534,9 @@
     var resolved = resolveEpisodeRecord(showOrQuery, Object.assign({ epKey: epKey }, opts || {}));
     var rec = resolved && resolved.rec;
     if (!rec || rec.status !== 'completed') return null;
-    if (rec.nativeUri || rec.nativePath) {
+    if (rec.nativeUri || rec.nativePath || rec.opfsRelPath) {
       return {
-        uri: rec.nativeUri || rec.nativePath,
+        uri: rec.nativeUri || rec.nativePath || ('opfs://' + rec.opfsRelPath),
         mimeType: rec.mimeType || 'video/mp4',
         fileName: rec.nativeFileName || rec.fileName || 'video.mp4',
         bytes: rec.bytesWritten || rec.totalBytes || 0,

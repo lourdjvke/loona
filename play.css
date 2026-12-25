@@ -886,3 +886,34 @@ body.is-player-fullscreen .phone-shell {
   justify-content: center;
   cursor: pointer;
 }
+
+/* Loona 3.0 Play Styling — Netflix font, Stillwater springs, horizontal episode carousel */
+:root { --sw-spring: cubic-bezier(.22, 1, .36, 1); --sw-pop: cubic-bezier(.3, 1.45, .4, 1); }
+body { font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif; letter-spacing: -0.012em; }
+#playEpisodesList {
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 6px 2px 14px;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+#playEpisodesList::-webkit-scrollbar { display: none; }
+#playEpisodesList .episode-row {
+  flex: 0 0 228px;
+  scroll-snap-align: start;
+  flex-direction: column;
+  align-items: stretch;
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 0;
+  gap: 0;
+  transition: transform 260ms var(--sw-pop);
+}
+#playEpisodesList .episode-row:active { transform: scale(0.96); }
+#playEpisodesList .episode-thumb-wrap { width: 100%; aspect-ratio: 16 / 9; border-radius: 0; }
+#playEpisodesList .episode-info { padding: 10px 12px 12px; }

@@ -30,7 +30,7 @@
 html,
 body {
   height: 100%;
-  font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: '"Plus Jakarta Sans", "Inter"', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background-color: var(--studio-bg);
@@ -1166,3 +1166,22 @@ a {
 .onboarding-content {
   padding-bottom: max(5.5cqw, var(--mach-safe-bottom, env(safe-area-inset-bottom, 0px)));
 }
+
+/* Peak Loona 3.0 — Netflix Font Tracking & Stillwater Spring Curves */
+:root {
+  --sw-spring: cubic-bezier(.22, 1, .36, 1);
+  --sw-pop: cubic-bezier(.3, 1.45, .4, 1);
+}
+body {
+  font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.012em;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, .onboarding-title, .profiles-heading {
+  letter-spacing: -0.032em;
+}
+.cta-btn, .profile-card, .btn-primary, .btn-secondary {
+  transition: transform 280ms var(--sw-pop), opacity 220ms var(--sw-spring), background 200ms var(--sw-spring);
+}
+.cta-btn:active, .profile-card:active { transform: scale(0.95); }
+.modal-sheet { transition: transform 360ms var(--sw-spring), opacity 220ms var(--sw-spring); }

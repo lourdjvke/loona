@@ -2540,3 +2540,103 @@
   initPlayV2Controllers();
   initWatchPage();
 })();
+
+/* Peak Loona 3.0 — Stillwater Fullscreen Player & Reusable CastSheet Integration */
+(function () {
+  function getPlayMeta() {
+    var titleEl = document.getElementById('playTitle');
+    var yearEl = document.getElementById('playYear');
+    var seasonsEl = document.getElementById('playSeasons');
+    var epRows = Array.from(document.querySelectorAll('#playEpisodesList .episode-row'));
+    var episodes = epRows.map(function (row, idx) {
+      var img = row.querySelector('img');
+      var t = row.querySelector('.episode-title');
+      var s = row.querySelector('.episode-synopsis');
+      return {
+        episodeNumber: idx + 1,
+        title: (t && t.textContent) || ('Episode ' + (idx + 1)),
+        synopsis: (s && s.textContent) || '',
+        thumb: (img && img.src) || '',
+        _el: row
+      };
+    });
+    var activeIdx = epRows.findIndex(function (r) { return r.classList.contains('is-active') || r.classList.contains('is-playing'); });
+    var isSeries = epRows.length > 1 || /season/i.test((seasonsEl && seasonsEl.textContent) || '');
+    return {
+      item: {
+        cleanTitle: (titleEl && titleEl.textContent) || 'Loona',
+        year: (yearEl && yearEl.textContent) || '',
+        mediaType: isSeries ? 'series' : 'movie'
+      },
+      episodes: episodes,
+      activeIdx: Math.max(0, activeIdx)
+    };
+  }
+
+  function launchStillwater() {
+    if (!window.StreamFlix || !window.StreamFlix.StillwaterPlayer) return false;
+    var videoEl = document.getElementById('playVideo');
+    var related = [];
+    try {
+      var raw = localStorage.getItem('loona_title_snapshots_v1');
+      if (raw) {
+        var map = JSON.parse(raw) || {};
+        related = Object.values(map).filter(function (x) { return x && x.url && x.cleanTitle; }).slice(0, 12);
+      }
+    } catch (_) {}
+    window.StreamFlix.StillwaterPlayer.open({
+      videoEl: videoEl,
+      getItem: function () { return getPlayMeta().item; },
+      getEpisodes: function () { return getPlayMeta().episodes; },
+      getEpisodeIndex: function () { return getPlayMeta().activeIdx; },
+      getRelatedMovies: function () { return related; },
+      getShareContext: function () { return { item: getPlayMeta().item }; },
+      onSelectEpisode: function (i) {
+        var meta = getPlayMeta();
+        if (meta.episodes[i] && meta.episodes[i]._el) meta.episodes[i]._el.click();
+      },
+      onNextEpisode: function () {
+        var nextBtn = document.getElementById('playNextEpBtn');
+        if (nextBtn) nextBtn.click();
+      },
+      onDownload: function () {
+        var dlBtn = document.getElementById('playDownloadBtn');
+        if (dlBtn) dlBtn.click();
+        return Promise.resolve();
+      }
+    });
+    return true;
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    var fsBtn = document.getElementById('playFullscreenBtn');
+    if (fsBtn) {
+      fsBtn.addEventListener('click', function (e) {
+        if (launchStillwater()) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }, true);
+    }
+    var wifiBtn = document.getElementById('playWifiBtn');
+    if (wifiBtn) {
+      wifiBtn.addEventListener('click', function (e) {
+        if (window.StreamFlix && window.StreamFlix.CastSheet) {
+          e.preventDefault();
+          e.stopPropagation();
+          window.StreamFlix.CastSheet.open({
+            theme: 'dark',
+            getContext: function () { return { item: getPlayMeta().item }; }
+          });
+        }
+      }, true);
+    }
+    // Auto-open Stillwater fullscreen when navigated with ?fs=1
+    try {
+      var sp = new URLSearchParams(window.location.search || '');
+      if (sp.get('fs') === '1') {
+        setTimeout(launchStillwater, 380);
+      }
+    } catch (_) {}
+  });
+})();

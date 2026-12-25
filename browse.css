@@ -28,7 +28,7 @@
 html,
 body {
   height: 100%;
-  font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: '"Plus Jakarta Sans", "Inter"', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background-color: var(--studio-mist);
@@ -3290,4 +3290,56 @@ a {
   font-size: 2.6cqw;
   font-weight: 700;
   flex-shrink: 0;
+}
+
+/* Loona 3.0 Peak Styling — Netflix font, zero hero dots, Stillwater springs, horizontal season download carousel */
+:root {
+  --sw-spring: cubic-bezier(.22, 1, .36, 1);
+  --sw-pop: cubic-bezier(.3, 1.45, .4, 1);
+}
+body {
+  font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.012em;
+}
+.hero-title, .carousel-title, .detail-title {
+  letter-spacing: -0.036em;
+  font-weight: 800;
+}
+#heroDots, .hero-dots { display: none !important; }
+.poster-card, .hero-play-btn, .action-play-btn, .action-save-btn, .wifi-mini-btn, .detail-download-btn {
+  transition: transform 280ms var(--sw-pop), opacity 220ms var(--sw-spring), background 180ms var(--sw-spring);
+}
+.poster-card:active, .action-play-btn:active, .wifi-mini-btn:active { transform: scale(0.95); }
+.episodes-list.is-carousel, .lib-ep-carousel {
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 6px 2px 14px;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.episodes-list.is-carousel::-webkit-scrollbar, .lib-ep-carousel::-webkit-scrollbar { display: none; }
+.episodes-list.is-carousel .episode-row, .lib-ep-carousel .lib-ep-card {
+  flex: 0 0 232px;
+  scroll-snap-align: start;
+  flex-direction: column;
+  align-items: stretch;
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 0;
+  gap: 0;
+  transition: transform 260ms var(--sw-pop), background 180ms;
+}
+.episodes-list.is-carousel .episode-row:active { transform: scale(0.96); }
+.episodes-list.is-carousel .episode-thumb-wrap {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 0;
+}
+.episodes-list.is-carousel .episode-info {
+  padding: 10px 12px 12px;
 }

@@ -3,8 +3,8 @@
  * Precaches static shell, scripts, styles, ./public/assets images, and offline video assets
  * to enable 100% offline navigation (with query params), OPFS download lookup, and playback.
  */
-var CACHE_NAME = 'loona-v12';
-var RUNTIME_CACHE = 'loona-runtime-v12';
+var CACHE_NAME = 'loona-v14';
+var RUNTIME_CACHE = 'loona-runtime-v14';
 
 var PRECACHE_URLS = [
   './',
@@ -29,6 +29,10 @@ var PRECACHE_URLS = [
   './js/liquid-hud.js',
   './js/wifi-sync.js',
   './js/island-controller.js',
+  './js/cast-sheet.js',
+  './js/stillwater-player.js',
+  './cast-sheet.css',
+  './stillwater-player.css',
   './public/assets/images/loona-icon-christmas.jpg',
   './public/assets/images/loona-icon-default.jpg',
   './public/assets/images/loona-icon-grime.jpg',
@@ -109,6 +113,8 @@ self.addEventListener('fetch', function (event) {
 
   // Never cache direct video stream / download endpoints
   if (url.pathname.indexOf('/api/stream') !== -1) return;
+  // Bypass Mach native virtual media, OPFS byte-range, LAN proxy & mutable bundles
+  if (url.pathname.indexOf('/__mach_media__') === 0 || url.pathname.indexOf('/__mach_opfs__') === 0 || url.pathname.indexOf('/__mach_file__') === 0 || url.pathname.indexOf('/__mach_lan__') === 0 || url.pathname.indexOf('/__mach_mutable__') === 0) return;
 
   // 1. Navigation requests (HTML pages with query params like browse.html?url=... or play.html?epKey=s1-e3)
   if (request.mode === 'navigate') {

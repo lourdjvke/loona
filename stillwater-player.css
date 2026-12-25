@@ -1,0 +1,449 @@
+/* Loona Stillwater Fullscreen Player — Exact borderless frosted glass, SVG grain, lens defocus & spring physics */
+.sw-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  background: #0d1412;
+  overflow: hidden;
+  display: none;
+  opacity: 0;
+  transition: opacity 280ms cubic-bezier(.22, 1, .36, 1);
+  color-scheme: dark;
+  -webkit-tap-highlight-color: transparent;
+}
+.sw-overlay.is-open {
+  display: block;
+  opacity: 1;
+}
+#swStage {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  height: 448px;
+  transform-origin: center;
+  overflow: hidden;
+  font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  color: #f4f7f5;
+  user-select: none;
+  -webkit-user-select: none;
+  background: #101916;
+}
+#swCanvas,
+#swVideoSlot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#swCanvas {
+  z-index: 0;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+#swVideoSlot {
+  z-index: 1;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transition: filter 280ms ease, opacity 280ms ease;
+}
+#swVideoSlot video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: transparent;
+}
+#swVideoSlot.is-cover video { object-fit: cover; }
+#swVideoSlot.is-fill video { object-fit: fill; }
+#swStage.defocus #swVideoSlot {
+  filter: blur(18px) brightness(0.76) saturate(1.18);
+  transform: scale(1.04);
+}
+#swScrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(6, 10, 9, 0.56) 0%, rgba(6, 10, 9, 0.08) 38%, rgba(6, 10, 9, 0.16) 62%, rgba(6, 10, 9, 0.68) 100%);
+  transition: opacity .35s;
+}
+#swStage.hide #swScrim { opacity: 0; }
+.sw-ui {
+  position: absolute;
+  z-index: 3;
+  transition: opacity .35s;
+}
+#swStage.hide .sw-ui {
+  opacity: 0;
+  pointer-events: none;
+}
+.sw-glass {
+  border: 0;
+  font: 600 14px "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  color: #f6f9f7;
+  cursor: pointer;
+  background: rgba(242, 247, 244, 0.22);
+  -webkit-backdrop-filter: blur(34px) saturate(1.55);
+  backdrop-filter: blur(34px) saturate(1.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+  isolation: isolate;
+}
+.sw-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: .52;
+  mix-blend-mode: soft-light;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='linear' slope='2.4' intercept='-.7'/%3E%3CfeFuncG type='linear' slope='2.4' intercept='-.7'/%3E%3CfeFuncB type='linear' slope='2.4' intercept='-.7'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+button.sw-glass {
+  transition: scale .45s cubic-bezier(.3, 2.2, .4, 1), opacity .35s;
+}
+button.sw-glass:active { scale: .9; }
+button.sw-glass:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.sw-round {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 54px;
+  height: 54px;
+}
+#swStage svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#swBackPage {
+  left: 22px;
+  top: 18px;
+}
+.sw-title-wrap {
+  left: 88px;
+  top: 14px;
+  right: 92px;
+  pointer-events: none;
+}
+#swTitle {
+  font: 800 32px/1.05 "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.35);
+}
+#swMeta {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#swSet {
+  right: 22px;
+  top: 18px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.sw-mid {
+  left: 50%;
+  translate: -50%;
+  top: 142px;
+  text-align: center;
+  width: 320px;
+}
+#swTime {
+  font: 800 94px/0.95 "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 6px 28px rgba(0, 0, 0, 0.36);
+}
+#swEnds {
+  font-size: 13.5px;
+  font-weight: 500;
+  margin-top: 4px;
+  opacity: 0.88;
+}
+#swBar {
+  width: 244px;
+  margin: 4px auto 0;
+  padding: 14px 0;
+  cursor: pointer;
+  touch-action: none;
+}
+#swBar div {
+  height: 3.5px;
+  background: rgba(255, 255, 255, 0.28);
+  border-radius: 3px;
+}
+#swBar i {
+  display: block;
+  height: 100%;
+  background: #fff;
+  position: relative;
+  border-radius: 3px;
+}
+#swBar i::after {
+  content: "";
+  position: absolute;
+  right: -5.5px;
+  top: -3.7px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+#swEps {
+  left: 22px;
+  bottom: 18px;
+  height: 52px;
+  border-radius: 30px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 20px 0 10px;
+  font-weight: 700;
+  font-size: 14.5px;
+}
+.sw-th { display: flex; }
+.sw-th b {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  margin-left: -8px;
+  background-size: cover;
+  background-position: center;
+  background-color: rgba(255, 255, 255, 0.16);
+}
+.sw-th b:first-child { margin: 0; }
+.sw-right {
+  right: 22px;
+  bottom: 18px;
+  display: flex;
+  gap: 10px;
+}
+#swOpt {
+  height: 54px;
+  min-width: 132px;
+  padding: 0 18px;
+  border-radius: 30px;
+  font-weight: 700;
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+#swBadge { display: flex; }
+#swBadge:empty { display: none; }
+#swBoostPill {
+  position: absolute;
+  left: 50%;
+  top: 22px;
+  translate: -50%;
+  z-index: 6;
+  padding: 7px 16px;
+  border-radius: 99px;
+  font: 700 13px "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  background: rgba(242, 247, 244, 0.24);
+  -webkit-backdrop-filter: blur(26px) saturate(1.5);
+  backdrop-filter: blur(26px) saturate(1.5);
+  color: #fff;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.88);
+  transition: opacity 160ms, transform 240ms cubic-bezier(.3, 1.8, .4, 1);
+}
+#swBoostPill.is-on {
+  opacity: 1;
+  transform: scale(1);
+}
+.sw-sheet {
+  position: absolute;
+  z-index: 5;
+  display: none;
+  touch-action: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 24px 70px rgba(0, 0, 0, 0.45);
+}
+.sw-sheet.clear {
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+.sw-sheet.clear::after { display: none; }
+.sw-in { position: absolute; inset: 0; overflow: hidden; }
+.sw-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 14px 16px 0 26px;
+}
+.sw-head button,
+.sw-chip {
+  border: 0;
+  background: rgba(255, 255, 255, 0.12);
+  font: 600 14.5px "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  color: #f6f9f7;
+  padding: 8px 15px;
+  border-radius: 20px;
+  cursor: pointer;
+  transition: transform 240ms cubic-bezier(.3, 1.7, .4, 1), background 160ms;
+}
+.sw-head .on,
+.sw-chip.on {
+  background: #fff;
+  color: #101916;
+  font-weight: 700;
+}
+.sw-head .x {
+  margin-left: auto;
+  font-size: 22px;
+  padding: 4px 14px;
+  background: rgba(255, 255, 255, 0.16);
+}
+#swRail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 66px;
+  height: 230px;
+  cursor: grab;
+}
+.sw-card {
+  position: absolute;
+  left: 26px;
+  top: 12px;
+  width: 220px;
+  height: 124px;
+  border: 0;
+  border-radius: 16px;
+  background-size: cover;
+  background-position: center;
+  background-color: rgba(255, 255, 255, 0.12);
+  transform-origin: 0 0;
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+}
+.sw-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0,0,0,0.42) 0%, rgba(0,0,0,0.08) 55%, rgba(0,0,0,0.55) 100%);
+}
+.sw-card i {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 9px;
+  height: 3.5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.45);
+}
+.sw-card i b {
+  display: block;
+  height: 100%;
+  background: #fff;
+  border-radius: 3px;
+}
+.sw-card em {
+  position: absolute;
+  left: 12px;
+  top: 8px;
+  font: 800 28px "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  letter-spacing: -0.04em;
+  font-style: normal;
+  color: #fff;
+  text-shadow: 0 2px 10px rgba(0,0,0,0.45);
+}
+#swInfo {
+  position: absolute;
+  left: 26px;
+  right: 26px;
+  top: 238px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+#swInfo h2 {
+  font: 800 27px/1.1 "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  letter-spacing: -0.03em;
+}
+#swInfo p {
+  font-size: 13.5px;
+  opacity: 0.84;
+  max-width: 460px;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#swInfo button { flex: none; padding: 12px 28px; }
+.sw-pad { padding: 14px; display: grid; gap: 6px; }
+.sw-line { display: flex; gap: 5px; justify-content: space-between; }
+.sw-pad h3 {
+  font: 800 21px "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  letter-spacing: -0.025em;
+  padding: 0 6px;
+}
+.sw-opt {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 9px 10px;
+  border-radius: 16px;
+  font: 600 14.5px "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  color: #f6f9f7;
+  cursor: pointer;
+  transition: background 140ms, transform 180ms cubic-bezier(.3, 1.5, .4, 1);
+}
+.sw-opt:active { background: rgba(255, 255, 255, 0.2); transform: scale(0.97); }
+#swStage.defocus .sw-ui {
+  filter: url(#swLens);
+  opacity: .42;
+  pointer-events: none;
+}
+.sw-chase {
+  display: inline-block;
+  position: relative;
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.sw-chase i {
+  position: absolute;
+  inset: 0;
+  animation: swChase 1.15s cubic-bezier(.55,.15,.45,.85) infinite;
+}
+.sw-chase i::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 0;
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.sw-chase i:nth-child(2) { animation-delay: .12s; }
+.sw-chase i:nth-child(3) { animation-delay: .24s; }
+@keyframes swChase { to { rotate: 360deg; } }

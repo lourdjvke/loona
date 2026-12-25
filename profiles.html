@@ -21,15 +21,24 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./public/icon.svg" />
     <link rel="apple-touch-icon" href="./public/apple-touch-icon.png" />
     <link rel="stylesheet" href="./styles.css" />
-  </head>
+  <script>
+(function(){
+  try {
+    var sp = new URLSearchParams(window.location.search || '');
+    if (sp.get('welcome') === '1' || sp.get('switchProfile') === '1' || sp.get('editProfiles') === '1') return;
+    var hasActive = localStorage.getItem('sf_active_profile_v1') || localStorage.getItem('loona_active_profile') || localStorage.getItem('loona_viewer_profile_v1');
+    if (hasActive) {
+      window.location.replace('./browse.html' + (window.location.search || ''));
+    }
+  } catch (e) {}
+})();
+</script>
+</head>
   <body data-page="profiles">
     <main class="app-canvas">
       <section class="phone-shell profiles-shell" aria-label="Profile selection screen">
