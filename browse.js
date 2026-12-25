@@ -690,6 +690,7 @@
     if (heroPlayBtn) heroPlayBtn.disabled = false;
     if (heroSaveBtn) heroSaveBtn.disabled = false;
     if (heroBackdropImg) {
+      if (Loader && Loader.attachImgLoader && heroBackdropImg.parentElement) Loader.attachImgLoader(heroBackdropImg.parentElement, heroBackdropImg);
       heroBackdropImg.src = toImgSrc(item.bg || item.poster);
       heroBackdropImg.alt = (item.cleanTitle || 'Featured title') + ' featured artwork';
     }
@@ -1741,114 +1742,145 @@
      ======================================================================== */
   var activeDlDetailShowId = null;
 
+  function buildDlEpisodeCard(show, ep, isCompact) {
+    var card = document.createElement('div');
+    card.className = 'dl-ep-card';
+    var showObj = lookupTitle(show.showId, show.url) || itemFromOpfsShow(show);
+    var posterSrc = toImgSrc(ep.thumb || show.poster || './public/assets/images/loona-icon-christmas.jpg');
+    var epLabelText = ep.isMovie ? 'Feature Film' : ('Episode ' + (ep.episodeNumber || 1));
+    var epTitleClean = ep.title && !/^episode\s+\d+$/i.test(String(ep.title).trim())
+      ? ep.title
+      : epLabelText;
+    var epStatusText = ep.status === 'completed'
+      ? (ep.quality || '1080p HD') + ' · Ready Offline'
+      : ep.status === 'downloading'
+        ? 'Downloading · ' + Math.round(ep.percent) + '%'
+        : ep.status === 'waiting'
+          ? 'Waiting network · ' + Math.round(ep.percent) + '%'
+          : ep.status === 'paused'
+            ? 'Paused · ' + Math.round(ep.percent) + '%'
+            : 'Queued';
+    var sizeText = formatBytes(ep.bytesWritten || ep.totalBytes || 0);
+    card.innerHTML =
+      '<button type="button" class="dl-ep-thumb-btn" aria-label="Watch ' + escapeHtml(epLabelText) + '">' +
+        '<img src="' + escapeHtml(posterSrc) + '" alt="' + escapeHtml(epTitleClean) + '" loading="lazy" decoding="async" referrerpolicy="no-referrer" />' +
+        '<span class="dl-ep-thumb-pill">' + escapeHtml(epLabelText) + '</span>' +
+        (ep.status !== 'completed'
+          ? '<span class="dl-ep-thumb-bar"><i style="width:' + clampPercent(ep.percent) + '%"></i></span>'
+          : '') +
+      '</button>' +
+      '<div class="dl-ep-body">' +
+        '<div class="dl-ep-badge-row">' +
+          '<span class="dl-ep-label-tag">' + escapeHtml(epLabelText) + '</span>' +
+          '<span class="dl-ep-size-tag">' + escapeHtml(sizeText) + '</span>' +
+        '</div>' +
+        '<div class="dl-ep-card-title">' + escapeHtml(epTitleClean) + '</div>' +
+        '<div class="dl-ep-card-status">' + escapeHtml(epStatusText) + '</div>' +
+        (!isCompact
+          ? '<div class="dl-ep-card-actions">' +
+              (ep.status === 'downloading'
+                ? '<button type="button" class="dl-ep-pill-btn dl-ep-pause">Pause</button>'
+                : ep.status === 'paused'
+                  ? '<button type="button" class="dl-ep-pill-btn dl-ep-resume">Resume</button>'
+                  : '<button type="button" class="dl-ep-pill-btn dl-ep-watch"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="7 5 19 12 7 19 7 5"/></svg><span>Play</span></button>') +
+              '<button type="button" class="dl-icon-btn dl-ep-del" aria-label="Delete episode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>' +
+            '</div>'
+          : '') +
+      '</div>';
+
+    var goPlay = function () {
+      openPlayPage(showObj, {
+        season: ep.season,
+        episodeIndex: ep.episodeIndex,
+        episodeNumber: ep.episodeNumber,
+        epKey: ep.epKey,
+        streamUrl: ep.streamUrl,
+      });
+    };
+    var thumbBtn = card.querySelector('.dl-ep-thumb-btn');
+    if (thumbBtn) thumbBtn.addEventListener('click', goPlay);
+    var thumbImg = thumbBtn && thumbBtn.querySelector('img');
+    if (thumbImg && StreamFlix.FrameThumb) {
+      StreamFlix.FrameThumb.resolve({
+        key: show.showId + '::' + ep.epKey,
+        streamUrl: ep.streamUrl || '',
+        fallbackPoster: posterSrc,
+        imgEl: thumbImg,
+        loaderHostEl: thumbBtn,
+        delayMs: 140,
+      });
+    } else if (thumbBtn && thumbImg && Loader && Loader.attachImgLoader) {
+      Loader.attachImgLoader(thumbBtn, thumbImg);
+    }
+
+    var wBtn = card.querySelector('.dl-ep-watch');
+    if (wBtn) wBtn.addEventListener('click', goPlay);
+    var pBtn = card.querySelector('.dl-ep-pause');
+    if (pBtn) pBtn.addEventListener('click', function () { OPFS.pauseTask(show.showId, ep.epKey); });
+    var rBtn = card.querySelector('.dl-ep-resume');
+    if (rBtn) rBtn.addEventListener('click', function () { OPFS.resumeTask(show.showId, ep.epKey); });
+    var dBtn = card.querySelector('.dl-ep-del');
+    if (dBtn) dBtn.addEventListener('click', function () {
+      OPFS.deleteEpisode(show.showId, ep.epKey);
+      showToast('Removed ' + epLabelText);
+    });
+    return card;
+  }
+
   function renderDlShowDetail(show) {
     var detailView = document.getElementById('dlShowDetailView');
-    var listEl = document.getElementById('downloadsList');
     var listHead = document.getElementById('downloadsListHead');
     var shareRow = document.getElementById('dlShareStatusRow');
     var sharedSection = document.getElementById('dlSharedWifiSection');
-    var posterImg = document.getElementById('dlDetailPosterImg');
-    var titleEl = document.getElementById('dlDetailTitle');
-    var statsEl = document.getElementById('dlDetailStats');
-    var epsListEl = document.getElementById('dlDetailEpisodesList');
-    var delAllBtn = document.getElementById('dlDetailDelAllBtn');
-    if (!detailView || !epsListEl) return;
-
+    if (!detailView || !downloadsList) return;
     if (!show) {
-      activeDlDetailShowId = null;
+      activeDlDetailShowId = '';
       detailView.hidden = true;
-      if (listEl) listEl.hidden = false;
+      downloadsList.hidden = false;
       if (listHead) listHead.hidden = false;
       if (shareRow) shareRow.hidden = false;
       if (sharedSection) sharedSection.hidden = false;
       return;
     }
-
     var eps = Object.values(show.episodes || {}).sort(function (a, b) {
       if (a.season !== b.season) return a.season - b.season;
       return a.episodeNumber - b.episodeNumber;
     });
-    if (eps.length === 0) {
-      renderDlShowDetail(null);
-      renderDownloadsPage();
-      return;
-    }
-
-    var totalShowBytes = eps.reduce(function (acc, e) { return acc + (e.bytesWritten || 0); }, 0);
-    if (listEl) listEl.hidden = true;
+    downloadsList.hidden = true;
     if (listHead) listHead.hidden = true;
     if (shareRow) shareRow.hidden = true;
     if (sharedSection) sharedSection.hidden = true;
     detailView.hidden = false;
 
+    var backBtn = document.getElementById('dlDetailBackBtn');
+    var delAllBtn = document.getElementById('dlDetailDelAllBtn');
+    var posterImg = document.getElementById('dlDetailPosterImg');
+    var titleEl = document.getElementById('dlDetailTitle');
+    var statsEl = document.getElementById('dlDetailStats');
+    var epsListEl = document.getElementById('dlDetailEpisodesList');
+    if (backBtn) backBtn.onclick = function () {
+      renderDlShowDetail(null);
+      renderDownloadsPage();
+    };
     if (posterImg) posterImg.src = toImgSrc(show.poster);
-    if (titleEl) titleEl.textContent = show.title || 'Series';
-    if (statsEl) statsEl.textContent = eps.length + (eps.length === 1 ? ' Episode' : ' Episodes') + ' • ' + formatBytes(totalShowBytes) + ' offline';
+    if (titleEl) titleEl.textContent = show.title;
+    var totalBytes = eps.reduce(function (a, e) { return a + (e.bytesWritten || 0); }, 0);
+    if (statsEl) statsEl.textContent = eps.length + (eps.length === 1 ? ' Episode' : ' Episodes') + ' • ' + formatBytes(totalBytes) + ' offline';
     if (delAllBtn) {
       delAllBtn.onclick = function () {
         OPFS.deleteShow(show.showId);
+        showToast('Deleted ' + show.title);
         renderDlShowDetail(null);
-        showToast('Deleted all ' + show.title + ' downloads');
+        renderDownloadsPage();
       };
     }
-
+    if (!epsListEl) return;
+    epsListEl.className = 'dl-ep-carousel';
     epsListEl.innerHTML = '';
     eps.forEach(function (ep) {
-      var epRow = document.createElement('div');
-      epRow.className = 'dl-detail-ep-card';
-      var epStatusText =
-        ep.status === 'completed'
-          ? 'Offline Ready • ' + formatBytes(ep.bytesWritten)
-          : ep.status === 'downloading'
-            ? 'Downloading • ' + Math.round(ep.percent) + '%'
-            : ep.status === 'waiting'
-              ? 'Waiting network • ' + Math.round(ep.percent) + '% saved'
-              : ep.status === 'paused'
-                ? 'Paused • ' + Math.round(ep.percent) + '% • Tap resume'
-                : 'Queued in batch';
-
-      epRow.innerHTML =
-        '<button type="button" class="dl-detail-ep-main">' +
-        '<div class="dl-ep-name">' + escapeHtml(ep.label + ' — ' + ep.title) + '</div>' +
-        '<div class="dl-ep-status">' + escapeHtml(epStatusText) + '</div>' +
-        (ep.status !== 'completed'
-          ? '<div class="dl-bar-track"><div class="dl-bar-fill" style="width:' + clampPercent(ep.percent) + '%"></div></div>'
-          : '') +
-        '</button>' +
-        '<div class="dl-row-actions">' +
-        (ep.status === 'downloading'
-          ? '<button type="button" class="dl-icon-btn dl-ep-pause" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg></button>'
-          : ep.status === 'paused'
-            ? '<button type="button" class="dl-icon-btn dl-ep-resume" aria-label="Resume"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg></button>'
-            : '<button type="button" class="dl-icon-btn dl-ep-watch" aria-label="Watch offline"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="7 5 19 12 7 19 7 5"/></svg></button>') +
-        '<button type="button" class="dl-icon-btn dl-ep-del" aria-label="Delete episode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>' +
-        '</div>';
-
-      var goPlay = function () {
-        var showObj = lookupTitle(show.showId, show.url) || itemFromOpfsShow(show);
-        openPlayPage(showObj, {
-          season: ep.season,
-          episodeIndex: ep.episodeIndex,
-          episodeNumber: ep.episodeNumber,
-          epKey: ep.epKey,
-          streamUrl: ep.streamUrl,
-        });
-      };
-      epRow.querySelector('.dl-detail-ep-main').addEventListener('click', goPlay);
-      var wBtn = epRow.querySelector('.dl-ep-watch');
-      if (wBtn) wBtn.addEventListener('click', goPlay);
-      var pBtn = epRow.querySelector('.dl-ep-pause');
-      if (pBtn) pBtn.addEventListener('click', function () { OPFS.pauseTask(show.showId, ep.epKey); });
-      var rBtn = epRow.querySelector('.dl-ep-resume');
-      if (rBtn) rBtn.addEventListener('click', function () { OPFS.resumeTask(show.showId, ep.epKey); });
-      epRow.querySelector('.dl-ep-del').addEventListener('click', function () {
-        OPFS.deleteEpisode(show.showId, ep.epKey);
-        showToast('Removed ' + ep.label);
-      });
-      epsListEl.appendChild(epRow);
+      epsListEl.appendChild(buildDlEpisodeCard(show, ep, false));
     });
   }
-
   function renderDownloadsPage() {
     if (!downloadsList || !downloadsStorageLabel) return;
     var totalBytes = OPFS.getTotalStorageBytes();
@@ -1966,6 +1998,14 @@
         });
 
         groupEl.appendChild(rowEl);
+        if (isSeriesBatch && eps.length > 0) {
+          var inlineCarousel = document.createElement('div');
+          inlineCarousel.className = 'dl-ep-carousel is-compact';
+          eps.forEach(function (ep) {
+            inlineCarousel.appendChild(buildDlEpisodeCard(show, ep, true));
+          });
+          groupEl.appendChild(inlineCarousel);
+        }
         downloadsList.appendChild(groupEl);
       });
     }
@@ -3279,9 +3319,7 @@
       }, true);
     });
 
-    // Enable horizontal Netflix/YouTube-style episode carousel on detail & downloads
-    var epList = document.getElementById('detailEpisodesList');
-    if (epList) epList.classList.add('is-carousel');
+    // Detail episodes stay aligned vertically; Library downloaded episodes use .dl-ep-carousel
 
     // History Stacking for Browse drawers/modals
     var detailModal = document.getElementById('detailView');

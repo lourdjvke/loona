@@ -30,168 +30,94 @@
     <main class="browse-canvas play-canvas">
       <div class="phone-stage">
         <section class="phone-shell play-shell is-loading" aria-label="Video player and title details">
-          <!-- PINNED TOP MOVIEBOX / NETFLIX CUSTOM VIDEO PLAYER -->
-          <div class="cinema-player" id="cinemaPlayer">
-            <img class="cinema-poster" id="playPosterBackdrop" alt="" referrerpolicy="no-referrer" />
-            <video
-              class="cinema-video"
-              id="playVideo"
-              playsinline
-              preload="metadata"
-            ></video>
-            <div class="brightness-tint-overlay" id="brightnessTintOverlay" aria-hidden="true"></div>
-            <div class="cinema-scrim" aria-hidden="true"></div>
-
-            <!-- Long-Press 2X Speed HUD Badge -->
-            <div class="cinema-speed-hud" id="speedHudBadge" aria-hidden="true">
-              <span class="speed-hud-pill">2X Speed ▸▸</span>
-            </div>
-
-            <!-- Double-Tap Skip 10s Badges (Left & Right) -->
-            <div class="cinema-dt-badge dt-left" id="doubleTapLeftBadge" aria-hidden="true">
-              <div class="dt-inner">
-                <svg viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M11 19l-9-7 9-7v14zm11 0l-9-7 9-7v14z" />
-                </svg>
-                <span>10s</span>
+          <!-- UNIFIED FROSTED-GLASS STILLWATER PLAYER (INLINE MINIFIED + FULLSCREEN LANDSCAPE) -->
+          <div class="sw-player-root sw-inline" id="swPlayerRoot">
+            <main id="swStage">
+              <canvas id="swCanvas" aria-label="Video stage"></canvas>
+              <div id="swVideoSlot">
+                <img class="sw-poster" id="playPosterBackdrop" alt="" referrerpolicy="no-referrer" />
+                <video class="sw-video" id="playVideo" playsinline webkit-playsinline preload="auto"></video>
               </div>
-            </div>
-            <div class="cinema-dt-badge dt-right" id="doubleTapRightBadge" aria-hidden="true">
-              <div class="dt-inner">
-                <svg viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M4 5l9 7-9 7V5zm11 0l9 7-9 7V5z" />
-                </svg>
-                <span>10s</span>
-              </div>
-            </div>
+              <div class="brightness-tint-overlay" id="brightnessTintOverlay" aria-hidden="true"></div>
+              <div id="swScrim"></div>
 
-            <!-- Top Controls -->
-            <div class="cinema-topbar">
-              <button type="button" class="cinema-circle-btn" id="playBackBtn" aria-label="Back">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M15 18l-6-6 6-6" />
-                </svg>
-              </button>
-
-              <div class="cinema-head-meta">
-                <div class="cinema-ep-line" id="playHeaderEp">Loading stream...</div>
+              <div class="sw-loading-glass" id="swLoadingGlass" hidden aria-live="polite" aria-label="Buffering video">
+                <span class="loona-chase-pill"><span class="loona-chase"><i></i><i></i><i></i></span></span>
               </div>
 
-              <button type="button" class="wifi-mini-btn wifi-mini-btn--player" id="playWifiBtn" aria-label="Watch together over Wi-Fi">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M5 12.55a11 11 0 0 1 14.08 0" />
-                  <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
-                  <line x1="12" y1="20" x2="12.01" y2="20" />
-                </svg>
-                <span class="wifi-mini-count" id="playWifiCount" hidden>0</span>
-              </button>
-              <button type="button" class="cinema-speed-btn" id="playSpeedBtn" aria-label="Playback speed">1x</button>
-              <button type="button" class="cinema-circle-btn" id="playMuteBtn" aria-label="Toggle sound">
-                <svg id="playVolOnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                </svg>
-                <svg id="playVolOffIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
-                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                  <line x1="23" y1="9" x2="17" y2="15" />
-                  <line x1="17" y1="9" x2="23" y2="15" />
-                </svg>
-              </button>
-            </div>
-
-            <!-- Center Transport (Netflix Style Skip Rings & Play/Pause) -->
-            <div class="cinema-center-controls">
-              <button type="button" class="cinema-skip-btn" id="playRewindBtn" aria-label="Rewind 10 seconds">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-                  <path d="M3 3v5h5" />
-                </svg>
-                <span>10</span>
+              <button type="button" class="sw-glass sw-unmute-chip" id="swUnmuteChip" hidden>
+                <svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+                <span>Tap for sound</span>
               </button>
 
-              <button type="button" class="cinema-toggle-btn" id="playToggleBtn" aria-label="Play or pause">
-                <svg id="playPauseIcon" viewBox="0 0 24 24" fill="currentColor">
-                  <rect x="6" y="4" width="4" height="16" rx="1" />
-                  <rect x="14" y="4" width="4" height="16" rx="1" />
-                </svg>
-                <svg id="playPlayIcon" viewBox="0 0 24 24" fill="currentColor" style="display: none;">
-                  <polygon points="7 4 20 12 7 20 7 4" />
-                </svg>
-              </button>
+              <div id="swBoostPill">2× Hold Boost</div>
 
-              <button type="button" class="cinema-skip-btn" id="playForwardBtn" aria-label="Forward 10 seconds">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
-                  <path d="M21 3v5h-5" />
-                </svg>
-                <span>10</span>
-              </button>
-            </div>
-
-            <!-- Bottom Timeline & Netflix Action Strip -->
-            <div class="cinema-bottom">
-              <div class="cinema-time-row">
-                <span id="playElapsed">00:00</span>
-                <span class="cinema-pct" id="playPctBadge">0% watched</span>
-                <span id="playDuration">--:--</span>
+              <div class="cinema-dt-badge dt-left" id="doubleTapLeftBadge" aria-hidden="true">
+                <div class="dt-inner">
+                  <svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 19l-9-7 9-7v14zm11 0l-9-7 9-7v14z" /></svg>
+                  <span>10s</span>
+                </div>
               </div>
-              <div class="cinema-scrubber-row">
-                <input
-                  type="range"
-                  class="cinema-scrubber"
-                  id="playScrubber"
-                  min="0"
-                  max="100"
-                  step="0.2"
-                  value="0"
-                  aria-label="Seek video position"
-                />
-                <button type="button" class="cinema-fs-btn" id="playFullscreenBtn" aria-label="Toggle fullscreen">
-                  <svg id="playFsEnterIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
-                  </svg>
-                  <svg id="playFsExitIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
-                    <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
-                  </svg>
+              <div class="cinema-dt-badge dt-right" id="doubleTapRightBadge" aria-hidden="true">
+                <div class="dt-inner">
+                  <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 5l9 7-9 7V5zm11 0l9 7-9 7V5z" /></svg>
+                  <span>10s</span>
+                </div>
+              </div>
+
+              <button type="button" class="sw-ui sw-glass sw-round" id="swBackPage" aria-label="Back">
+                <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+              </button>
+
+              <div class="sw-ui sw-title-wrap">
+                <h1 id="swTitle">Loona</h1>
+                <p id="swMeta">Loading stream…</p>
+              </div>
+
+              <div class="sw-ui sw-top-right">
+                <button type="button" class="sw-glass sw-round sw-wifi-btn" id="playWifiBtn" aria-label="Watch together over Wi-Fi">
+                  <svg viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+                  <span class="wifi-mini-count" id="playWifiCount" hidden>0</span>
+                </button>
+                <button type="button" class="sw-glass sw-round sw-fs-only" id="swSet" aria-label="Skip length">10s</button>
+              </div>
+
+              <div class="sw-ui sw-mid sw-fs-only">
+                <div id="swTime">00:00</div>
+                <p id="swEnds"></p>
+                <div id="swBar" role="slider" tabindex="0" aria-label="Seek"><div><i></i></div></div>
+              </div>
+
+              <!-- Minified Frosted Inline Bar (Left-Aligned Play/Pause, -10s, +10s + Clean Scrubber & Fullscreen) -->
+              <div class="sw-ui sw-inline-bar" id="swInlineBar">
+                <div class="sw-inline-left">
+                  <button type="button" class="sw-glass sw-round sw-inline-btn" id="swInlinePlay" aria-label="Play or pause"></button>
+                  <button type="button" class="sw-glass sw-round sw-inline-btn" id="swInlineBack" aria-label="Rewind 10s"></button>
+                  <button type="button" class="sw-glass sw-round sw-inline-btn" id="swInlineFwd" aria-label="Forward 10s"></button>
+                </div>
+                <div class="sw-inline-track-wrap">
+                  <span class="sw-inline-time" id="swInlineElapsed">00:00</span>
+                  <div class="sw-inline-bar-track" id="swInlineBarTrack" role="slider" tabindex="0" aria-label="Seek"><div><i></i></div></div>
+                  <span class="sw-inline-time" id="swInlineDuration">--:--</span>
+                </div>
+                <button type="button" class="sw-glass sw-round sw-inline-btn" id="swInlineFsBtn" aria-label="Enter fullscreen landscape">
+                  <svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
                 </button>
               </div>
 
-              <!-- Netflix Fullscreen Landscape Bar (Zoom / Stretch / Fit / Speed / Next Ep) -->
-              <div class="netflix-fs-bar" id="netflixFsBar">
-                <button type="button" class="nf-tool-btn" id="playFitBtn" aria-label="Switch video aspect mode">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="5" width="18" height="14" rx="2" />
-                    <path d="M7 9l-2 2 2 2M17 9l2 2-2 2" />
-                  </svg>
-                  <span id="playFitLabel">Fit</span>
-                </button>
-
-                <button type="button" class="nf-tool-btn" id="playFsSpeedBtn" aria-label="Cycle playback speed">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="9" />
-                    <path d="M12 7v5l3 2" />
-                  </svg>
-                  <span id="playFsSpeedLabel">Speed (1x)</span>
-                </button>
-
-                <button type="button" class="nf-tool-btn" id="playNextEpBtn" hidden aria-label="Next episode">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <polygon points="5 4 15 12 5 20 5 4" />
-                    <line x1="19" y1="5" x2="19" y2="19" />
-                  </svg>
-                  <span>Next Ep.</span>
-                </button>
-
-                <button type="button" class="nf-tool-btn" id="playFsExitBtn" aria-label="Exit fullscreen">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
-                  </svg>
-                  <span>Exit</span>
-                </button>
+              <!-- Fullscreen Stillwater Bottom Dock -->
+              <button type="button" class="sw-ui sw-glass sw-fs-only" id="swEps"><span class="sw-th"></span><span id="swEpsLabel">Episodes</span></button>
+              <div class="sw-ui sw-right sw-fs-only">
+                <button type="button" class="sw-glass sw-round" id="swBack" aria-label="Rewind"></button>
+                <button type="button" class="sw-glass sw-round" id="swPlay" aria-label="Play or pause"></button>
+                <button type="button" class="sw-glass sw-round" id="swFwd" aria-label="Forward"></button>
+                <button type="button" class="sw-glass sw-aspect-pill" id="swFitQuick" aria-label="Switch video aspect ratio">Fit</button>
+                <button type="button" class="sw-glass" id="swOpt">Options<span id="swBadge" aria-live="polite"></span></button>
               </div>
-            </div>
+
+              <div class="sw-glass sw-sheet" id="swSheet" role="dialog"><div class="sw-in" id="swIn"></div></div>
+            </main>
           </div>
-
           <!-- COPIED DETAILS VIEW LAYOUT UNDER THE PLAYER -->
           <div class="play-details-scroll" id="playDetailsScroll">
             <div class="play-title-header">
@@ -308,6 +234,7 @@
     <script defer src="./js/indexeddb.js"></script>
     <script defer src="./js/opfs.js"></script>
     <script defer src="./js/loader.js"></script>
+    <script defer src="./js/frame-thumb.js"></script>
     <script defer src="./js/mach-config.js"></script>
     <script defer src="./js/liquid-hud.js"></script>
     <script defer src="./js/wifi-sync.js"></script>

@@ -3343,3 +3343,453 @@ body {
 .episodes-list.is-carousel .episode-info {
   padding: 10px 12px 12px;
 }
+
+
+/* ==========================================================================
+   LOONA 3.1: FROSTED RED PLAY BUTTONS, APPLE LIBRARY PILLS, CHASING DOTS LOADER,
+   & DOWNLOADED EPISODES CAROUSEL (THUMBNAIL TOP + LABELS BELOW)
+   ========================================================================== */
+@keyframes loonaChaseOrbit {
+  to { transform: rotate(360deg); }
+}
+
+.loona-chase-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  background: rgba(242, 247, 244, 0.16);
+  -webkit-backdrop-filter: blur(22px) saturate(1.65);
+  backdrop-filter: blur(22px) saturate(1.65);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 10px 28px rgba(0, 0, 0, 0.36);
+}
+
+.loona-chase {
+  display: inline-block;
+  position: relative;
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+.loona-chase i {
+  position: absolute;
+  inset: 0;
+  animation: loonaChaseOrbit 1.15s cubic-bezier(.55, .15, .45, .85) infinite;
+}
+
+.loona-chase i::after {
+  content: "";
+  position: absolute;
+  left: 8.5px;
+  top: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ff2e4c;
+  box-shadow: 0 0 8px rgba(255, 46, 76, 0.7);
+}
+
+.loona-chase i:nth-child(2) {
+  animation-delay: .13s;
+}
+
+.loona-chase i:nth-child(2)::after {
+  background: #ff9e00;
+  box-shadow: 0 0 8px rgba(255, 158, 0, 0.7);
+}
+
+.loona-chase i:nth-child(3) {
+  animation-delay: .26s;
+}
+
+.loona-chase i:nth-child(3)::after {
+  background: #00d9ff;
+  box-shadow: 0 0 8px rgba(0, 217, 255, 0.7);
+}
+
+.thumb-chase-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(14, 16, 20, 0.42);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
+  transition: opacity 260ms ease, visibility 260ms ease;
+  pointer-events: none;
+}
+
+.thumb-chase-loader.is-done {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.thumb-chase-loader .loona-chase-pill {
+  width: 34px;
+  height: 34px;
+}
+
+/* Chasing dots loader embedded cleanly inside hero/poster skeletons */
+.hero-skeleton,
+.poster-skeleton,
+.detail-skeleton-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hero-skeleton::after,
+.poster-skeleton::after {
+  content: "";
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2.5px solid transparent;
+  border-top-color: #ff2e4c;
+  border-right-color: #ff9e00;
+  border-bottom-color: #00d9ff;
+  animation: loonaChaseOrbit 1.05s linear infinite;
+  background: rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+/* Global tactile spring click pop */
+button,
+.poster-card,
+.wide-card,
+.family-card,
+.grid-poster-card,
+.episode-play-zone,
+.dl-ep-card {
+  transition:
+    transform 280ms cubic-bezier(.3, 1.55, .4, 1),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    opacity 180ms ease,
+    filter 180ms ease;
+}
+
+button:active,
+.poster-card:active,
+.wide-card:active,
+.family-card:active,
+.grid-poster-card:active,
+.dl-ep-card:active {
+  transform: scale(0.94);
+}
+
+/* Frosted-Glass Play Buttons with Bold Red Text */
+.action-play-btn,
+.detail-play-btn {
+  border-radius: 9999px !important;
+  background: rgba(255, 255, 255, 0.16) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(1.75) !important;
+  backdrop-filter: blur(26px) saturate(1.75) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 12px 30px rgba(0, 0, 0, 0.38) !important;
+  color: #ff2438 !important;
+  font-weight: 700 !important;
+}
+
+.action-play-btn svg,
+.detail-play-btn svg {
+  color: #ff2438 !important;
+}
+
+.action-play-btn:hover,
+.detail-play-btn:hover {
+  background: rgba(255, 255, 255, 0.22) !important;
+  filter: none !important;
+}
+
+/* Apple Minimalism + Pill-Shaped Buttons across Browse & Library */
+.action-save-btn,
+.detail-download-btn,
+.season-btn,
+.batch-dl-btn,
+.lib-primary-btn,
+.lib-chip-btn,
+.lib-wifi-pill,
+.dl-detail-back,
+.dl-detail-delall,
+.shared-wifi-pill,
+.wp-invite-btn,
+.wp-action-btn,
+.wifi-mini-btn,
+.dl-ep-pill-btn {
+  border-radius: 9999px !important;
+}
+
+.action-save-btn,
+.detail-download-btn {
+  background: rgba(255, 255, 255, 0.1) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  backdrop-filter: blur(20px) saturate(1.5);
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.downloads-page {
+  background: linear-gradient(180deg, #070709 0%, #050507 100%);
+}
+
+.library-header {
+  border-bottom: 0.5px solid rgba(255, 255, 255, 0.08);
+  background: rgba(12, 12, 16, 0.72);
+  -webkit-backdrop-filter: blur(28px) saturate(1.65);
+  backdrop-filter: blur(28px) saturate(1.65);
+}
+
+.library-menu-list,
+.lib-panel,
+.dl-show-group,
+.share-dl-row,
+.dl-detail-hero {
+  background: rgba(255, 255, 255, 0.045) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  backdrop-filter: blur(22px) saturate(1.5);
+  border: 0.5px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 20px !important;
+}
+
+.dl-show-group {
+  padding: 2.8cqw !important;
+  gap: 2.4cqw;
+}
+
+.lib-menu-row {
+  border-bottom: 0.5px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+.lib-menu-row:last-child {
+  border-bottom: 0 !important;
+}
+
+.lib-chip-btn,
+.dl-detail-back,
+.dl-detail-delall,
+.lib-wifi-pill,
+.shared-wifi-pill {
+  background: rgba(255, 255, 255, 0.11) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+  border: 0.5px solid rgba(255, 255, 255, 0.16) !important;
+  padding: 2cqw 3.8cqw !important;
+}
+
+.lib-primary-btn {
+  background: rgba(255, 255, 255, 0.16) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.7);
+  backdrop-filter: blur(24px) saturate(1.7);
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  color: #ff2438 !important;
+  font-weight: 700 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.dl-icon-btn {
+  border-radius: 9999px !important;
+  background: rgba(255, 255, 255, 0.11) !important;
+  border: 0.5px solid rgba(255, 255, 255, 0.14);
+}
+
+.dl-play-movie-btn,
+.dl-ep-watch {
+  background: rgba(255, 255, 255, 0.16) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(1.7);
+  backdrop-filter: blur(20px) saturate(1.7);
+  color: #ff2438 !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+}
+
+/* Downloaded Episodes Carousel: 16:9 Thumbnail on Top + Episode Labels Cleanly Below */
+.dl-ep-carousel {
+  display: flex;
+  flex-direction: row;
+  gap: 3cqw;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 1.5cqw 0.5cqw 2.4cqw;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.dl-ep-carousel::-webkit-scrollbar {
+  display: none;
+}
+
+.dl-ep-card {
+  flex: 0 0 58cqw;
+  max-width: 248px;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.055);
+  border: 0.5px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36);
+}
+
+.dl-ep-carousel.is-compact .dl-ep-card {
+  flex: 0 0 46cqw;
+  max-width: 196px;
+}
+
+.dl-ep-thumb-btn {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  border: 0;
+  background: #141418;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.dl-ep-thumb-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.dl-ep-thumb-pill {
+  position: absolute;
+  left: 2cqw;
+  bottom: 2cqw;
+  z-index: 3;
+  padding: 0.9cqw 2.4cqw;
+  border-radius: 9999px;
+  font-size: 2.3cqw;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #ffffff;
+  background: rgba(12, 14, 18, 0.62);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  backdrop-filter: blur(14px) saturate(1.5);
+  border: 0.5px solid rgba(255, 255, 255, 0.22);
+}
+
+.dl-ep-thumb-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  z-index: 4;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.dl-ep-thumb-bar i {
+  display: block;
+  height: 100%;
+  background: #ff2438;
+}
+
+.dl-ep-body {
+  padding: 2.4cqw 2.6cqw 2.6cqw;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1cqw;
+  flex: 1;
+}
+
+.dl-ep-badge-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.6cqw;
+}
+
+.dl-ep-label-tag {
+  font-size: 2.5cqw;
+  font-weight: 700;
+  color: #ff2438;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.dl-ep-size-tag {
+  font-size: 2.3cqw;
+  color: rgba(255, 255, 255, 0.56);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dl-ep-card-title {
+  font-size: 3cqw;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+
+.dl-ep-card-status {
+  font-size: 2.35cqw;
+  color: #9ca3af;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+
+.dl-ep-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 1.6cqw;
+  margin-top: auto;
+  padding-top: 1cqw;
+}
+
+.dl-ep-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.2cqw;
+  height: 7.4cqw;
+  min-height: 28px;
+  padding: 0 3.2cqw;
+  font-size: 2.5cqw;
+  font-weight: 700;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.11);
+  border: 0.5px solid rgba(255, 255, 255, 0.16);
+}
+
+.dl-ep-pill-btn.dl-ep-watch {
+  flex: 1;
+  color: #ff2438;
+}
+
+.dl-ep-pill-btn.dl-ep-watch svg {
+  width: 3cqw;
+  height: 3cqw;
+}
+
+/* Keep pre-watch detail episodes cleanly stacked vertically */
+#detailEpisodesList.episodes-list {
+  display: flex !important;
+  flex-direction: column !important;
+  overflow-x: visible !important;
+}
+
+.episode-thumb {
+  position: relative;
+}

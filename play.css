@@ -887,33 +887,153 @@ body.is-player-fullscreen .phone-shell {
   cursor: pointer;
 }
 
-/* Loona 3.0 Play Styling — Netflix font, Stillwater springs, horizontal episode carousel */
-:root { --sw-spring: cubic-bezier(.22, 1, .36, 1); --sw-pop: cubic-bezier(.3, 1.45, .4, 1); }
-body { font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif; letter-spacing: -0.012em; }
+
+/* ==========================================================================
+   LOONA 3.1: ALIGNED VERTICAL EPISODE STACK, CHASING DOTS LOADER, SPRING POP
+   ========================================================================== */
+:root {
+  --sw-spring: cubic-bezier(.22, 1, .36, 1);
+  --sw-pop: cubic-bezier(.3, 1.55, .4, 1);
+}
+
+body {
+  font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.012em;
+}
+
+@keyframes loonaChaseOrbit {
+  to { transform: rotate(360deg); }
+}
+
+.loona-chase-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  background: rgba(242, 247, 244, 0.16);
+  -webkit-backdrop-filter: blur(22px) saturate(1.65);
+  backdrop-filter: blur(22px) saturate(1.65);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 10px 28px rgba(0, 0, 0, 0.36);
+}
+
+.loona-chase {
+  display: inline-block;
+  position: relative;
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+.loona-chase i {
+  position: absolute;
+  inset: 0;
+  animation: loonaChaseOrbit 1.15s cubic-bezier(.55, .15, .45, .85) infinite;
+}
+
+.loona-chase i::after {
+  content: "";
+  position: absolute;
+  left: 8.5px;
+  top: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ff2e4c;
+  box-shadow: 0 0 8px rgba(255, 46, 76, 0.7);
+}
+
+.loona-chase i:nth-child(2) { animation-delay: .13s; }
+.loona-chase i:nth-child(2)::after { background: #ff9e00; box-shadow: 0 0 8px rgba(255, 158, 0, 0.7); }
+.loona-chase i:nth-child(3) { animation-delay: .26s; }
+.loona-chase i:nth-child(3)::after { background: #00d9ff; box-shadow: 0 0 8px rgba(0, 217, 255, 0.7); }
+
+.thumb-chase-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(14, 16, 20, 0.42);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
+  transition: opacity 260ms ease, visibility 260ms ease;
+  pointer-events: none;
+}
+
+.thumb-chase-loader.is-done {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.thumb-chase-loader .loona-chase-pill {
+  width: 34px;
+  height: 34px;
+}
+
+/* Aligned Vertical Episode Stack when watching in inline/non-fullscreen mode */
 #playEpisodesList {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2.2cqw !important;
+  overflow-x: visible !important;
+  overflow-y: visible !important;
+  padding: 2cqw 0 4cqw !important;
+}
+
+#playEpisodesList .episode-row {
   display: flex;
   flex-direction: row;
-  gap: 12px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  padding: 6px 2px 14px;
-  scroll-snap-type: x proximity;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
+  align-items: center;
+  gap: 2.8cqw;
+  padding: 2cqw 2.4cqw;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 0.5px solid rgba(255, 255, 255, 0.09);
+  transition: transform 260ms var(--sw-pop), background-color 180ms ease;
 }
-#playEpisodesList::-webkit-scrollbar { display: none; }
-#playEpisodesList .episode-row {
-  flex: 0 0 228px;
-  scroll-snap-align: start;
-  flex-direction: column;
-  align-items: stretch;
-  border-radius: 14px;
+
+#playEpisodesList .episode-row.is-playing {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 36, 56, 0.35);
+}
+
+#playEpisodesList .episode-row:active {
+  transform: scale(0.96);
+}
+
+#playEpisodesList .episode-thumb-wrap,
+#playEpisodesList .episode-thumb {
+  position: relative;
+  flex: 0 0 32cqw;
+  max-width: 136px;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.06);
-  padding: 0;
-  gap: 0;
-  transition: transform 260ms var(--sw-pop);
 }
-#playEpisodesList .episode-row:active { transform: scale(0.96); }
-#playEpisodesList .episode-thumb-wrap { width: 100%; aspect-ratio: 16 / 9; border-radius: 0; }
-#playEpisodesList .episode-info { padding: 10px 12px 12px; }
+
+#playEpisodesList .episode-info {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+}
+
+/* Apple pill buttons & spring pop */
+.detail-download-btn.play-dl-cta,
+.play-icon-square,
+.season-btn,
+.batch-dl-btn {
+  border-radius: 9999px !important;
+  transition: transform 280ms var(--sw-pop), background-color 180ms ease;
+}
+
+.detail-download-btn.play-dl-cta:active,
+.play-icon-square:active,
+.season-btn:active,
+.batch-dl-btn:active {
+  transform: scale(0.93);
+}

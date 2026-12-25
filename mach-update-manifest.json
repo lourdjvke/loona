@@ -1,17 +1,16 @@
 {
   "projectSlug": "loona",
-  "version": "3.0.0",
-  "versionCode": 300,
-  "releasedAt": "2026-12-25T02:03:23.979Z",
+  "version": "3.1.0",
+  "versionCode": 302,
+  "releasedAt": "2026-12-25T03:11:31.307Z",
   "entry": "index.html",
   "keepNativeBridges": true,
   "notes": [
-    "Peak Loona 3.0 with exact Stillwater borderless frosted-glass fullscreen player",
-    "Profile persistence skips Welcome/Who's Watching after first setup",
-    "Genre/niche-weighted hero featuring Spider-Man: Into the Spider-Verse, Rick and Morty, Wednesday (no carousel count dots)",
-    "Netflix/YouTube-style horizontal episode download carousel",
-    "Reusable snappy frosted-glass Cast/Share sheet (tap=invite, long-press=multi-select group request)",
-    "Hardened OPFS /__mach_opfs__/ offline byte-range playback & Wi-Fi Watch Together streaming",
-    "LIFO History Stacking wired to Android hardware Back"
+    "Unified Stillwater frosted-glass player for inline minified & landscape fullscreen (zero DOM reparenting)",
+    "Aligned vertical episode stack while watching + horizontal Library downloaded episode carousel",
+    "Automatic 20-second frame thumbnail capture + universal multi-color chasing dots glass loader",
+    "Fullscreen vertical swipe Brightness (left) & Volume (right) + Fit/Zoom/Stretch aspect ratio everywhere",
+    "Dynamic Island defaults to Full Mode with right-side frosted action rail & iOS translucent minimalism",
+    "Apple-style Who's Watching shimmering glass border, borderless Continue as guest pill, frosted red Play CTAs, and spring click pop"
   ]
 }
