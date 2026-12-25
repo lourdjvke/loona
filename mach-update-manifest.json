@@ -1,16 +1,15 @@
 {
   "projectSlug": "loona",
-  "version": "3.1.0",
-  "versionCode": 302,
-  "releasedAt": "2026-12-25T03:11:31.307Z",
+  "version": "3.2.0",
+  "versionCode": 303,
+  "releasedAt": "2026-12-25T03:34:03.343Z",
   "entry": "index.html",
   "keepNativeBridges": true,
   "notes": [
-    "Unified Stillwater frosted-glass player for inline minified & landscape fullscreen (zero DOM reparenting)",
-    "Aligned vertical episode stack while watching + horizontal Library downloaded episode carousel",
-    "Automatic 20-second frame thumbnail capture + universal multi-color chasing dots glass loader",
-    "Fullscreen vertical swipe Brightness (left) & Volume (right) + Fit/Zoom/Stretch aspect ratio everywhere",
-    "Dynamic Island defaults to Full Mode with right-side frosted action rail & iOS translucent minimalism",
-    "Apple-style Who's Watching shimmering glass border, borderless Continue as guest pill, frosted red Play CTAs, and spring click pop"
+    "Real APK OPFS + Dedicated Loona Folder Bridge playback with magic-byte MKV/MP4 sniffing",
+    "Instant empty state when deleting the last downloaded title or episode",
+    "Full non-blocking series episode fetching on detail open & download",
+    "Borderless minimalist Library & Downloads layout with flush alignment",
+    "Unified Stillwater frosted-glass player, vertical episode stack & 20s thumbnails"
   ]
 }

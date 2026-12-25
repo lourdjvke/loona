@@ -715,7 +715,17 @@
 
       triedLocalLoopbackFallback = false;
       guestTriedLanFallback = false;
-      var opfsBlob = await OPFS.getPlayableBlobUrl(currentItem, spec.epKey, {
+      var localCandidates = OPFS.getPlayableCandidates
+        ? await OPFS.getPlayableCandidates(currentItem, spec.epKey, {
+            item: currentItem,
+            epKey: currentEpKey || spec.epKey,
+            season: spec.season,
+            episodeNumber: spec.episodeNumber,
+            episodeIndex: spec.episodeIndex,
+            streamUrl: streamUrl || spec.streamUrl || '',
+          })
+        : [];
+      var opfsBlob = localCandidates.length > 0 ? localCandidates.shift() : await OPFS.getPlayableBlobUrl(currentItem, spec.epKey, {
         item: currentItem,
         epKey: currentEpKey || spec.epKey,
         season: spec.season,
@@ -843,6 +853,16 @@
       };
 
       activeVideoErrorHandler = async function () {
+        // Fallback 0: try any remaining verified local OPFS / SAF / media virtual candidates
+        while (localCandidates.length > 0) {
+          var nextLocal = localCandidates.shift();
+          if (nextLocal && playVideo.src !== nextLocal) {
+            playVideo.addEventListener('error', activeVideoErrorHandler, { once: true });
+            playVideo.src = nextLocal;
+            playVideo.load();
+            return;
+          }
+        }
         // Fallback 1: instant RandomAccessFile HTTP 206 loopback for local Android downloads
         if (!triedLocalLoopbackFallback && OPFS.getPlayableLanLoopbackUrl) {
           triedLocalLoopbackFallback = true;
@@ -858,6 +878,7 @@
             });
             if (lbUrl && playVideo.src !== lbUrl) {
               showToast('Playing offline via LAN loopback…');
+              playVideo.addEventListener('error', activeVideoErrorHandler, { once: true });
               playVideo.src = lbUrl;
               playVideo.load();
               return;
@@ -1197,10 +1218,12 @@
           return;
         }
         var res = OPFS.queueEpisode(currentItem, spec);
-        if (res && res.status === 'paused') {
+        if (!res) {
+          showToast('No downloadable video link available for this episode');
+        } else if (res.status === 'paused') {
           showToast('Paused • Resumable anytime');
         } else {
-          showToast('Downloading ' + spec.shortCode + ' to OPFS');
+          showToast('Downloading ' + spec.shortCode);
         }
         updateDownloadButtonUI();
       });
@@ -1594,10 +1617,12 @@
         return;
       }
       var res = OPFS.queueEpisode(currentItem, spec);
-      if (res && res.status === 'paused') {
+      if (!res) {
+        showToast('Episodes are still loading or no direct video stream was found');
+      } else if (res.status === 'paused') {
         showToast('Paused at ' + Math.round(res.percent || 0) + '%');
       } else {
-        showToast('Downloading ' + spec.shortCode + ' to OPFS');
+        showToast('Downloading ' + spec.shortCode);
       }
       updateDownloadButtonUI();
     });

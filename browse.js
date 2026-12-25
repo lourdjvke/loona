@@ -885,7 +885,7 @@
     var seenKeys = new Set();
 
     if (downloads && downloads.length > 0) {
-      downloads.slice(0, 32).forEach(function (dl, idx) {
+      downloads.slice(0, 120).forEach(function (dl, idx) {
         var isSingleMovie = item.mediaType === 'movie' && downloads.length === 1;
         var norm = Normalizer.normalizeEpisodeLabel(
           dl.label || (isSingleMovie ? item.cleanTitle : 'Episode ' + (idx + 1)),
@@ -927,6 +927,7 @@
           thumb: item.poster,
           streamUrl: streamUrl,
           quality: dl.quality || '1080p HD',
+          format: dl.format || '',
           sizeBytes: sizeInfo.bytes,
           sizeLabel: sizeInfo.label,
         });
@@ -1311,7 +1312,7 @@
             : '');
       dlBtn.setAttribute('aria-label', 'Download ' + spec.title);
       dlBtn.innerHTML = renderDownloadIconHtml(opfsRec);
-      dlBtn.addEventListener('click', function (e) {
+      dlBtn.addEventListener('click', async function (e) {
         e.stopPropagation();
         if (opfsRec && opfsRec.status === 'completed' && opfsRec.mode !== 'opfs-package') {
           currentEpisodeIndex = spec.episodeIndex;
@@ -1331,11 +1332,30 @@
           showToast('Offline • Connect to internet to download');
           return;
         }
-        var resRec = OPFS.queueEpisode(item, spec);
-        if (resRec && resRec.status === 'paused') {
+        var targetSpec = spec;
+        if (!targetSpec.streamUrl && item.url && navigator.onLine !== false) {
+          showToast('Fetching episode stream…');
+          try {
+            var detNow = await Api.fetchItemDetails(item, currentSeason);
+            if (detNow && Array.isArray(detNow.downloads) && detNow.downloads.length > 0) {
+              item._seasonDownloads = item._seasonDownloads || {};
+              item._seasonDownloads[currentSeason] = detNow.downloads;
+              item._cachedDownloads = detNow.downloads;
+              var freshSpecs = buildEpisodeSpecsForItem(item, detNow.downloads);
+              targetSpec = freshSpecs.find(function (fs2) { return fs2.epKey === spec.epKey; }) || freshSpecs[spec.episodeIndex] || spec;
+              renderDetailEpisodes(item, detNow.downloads);
+            }
+          } catch (_) {}
+        }
+        var resRec = OPFS.queueEpisode(item, targetSpec);
+        if (!resRec) {
+          showToast('No direct downloadable video stream available');
+          return;
+        }
+        if (resRec.status === 'paused') {
           showToast('Download paused • Resumable anytime');
         } else {
-          showToast('Saving ' + spec.shortCode + ' to OPFS');
+          showToast('Downloading ' + targetSpec.shortCode);
         }
         updateDetailDownloadButton();
       });
@@ -1533,14 +1553,14 @@
       if (needsOnlineDetails) {
         var det = null;
         try {
-          det = await Promise.race([
-            Api.fetchItemDetails(item, currentSeason),
-            new Promise(function (resolve) {
-              window.setTimeout(function () {
-                resolve(null);
-              }, 2400);
-            }),
-          ]);
+          det = await Api.fetchItemDetails(item, currentSeason, function () {
+            if (activeDetailItem && activeDetailItem.id === item.id) {
+              renderSeasonMenu(item);
+              if (detailSeasons && item.seasonsLabel) {
+                detailSeasons.textContent = item.seasonsLabel;
+              }
+            }
+          });
         } catch (_) {}
         if (activeDetailItem && activeDetailItem.id === item.id) {
           if (detailSynopsisSkeleton) detailSynopsisSkeleton.hidden = true;
@@ -1886,7 +1906,9 @@
     var totalBytes = OPFS.getTotalStorageBytes();
     downloadsStorageLabel.textContent = formatBytes(totalBytes) + ' offline';
 
-    var shows = OPFS.getAllShows();
+    var shows = (OPFS.getAllShows ? OPFS.getAllShows() : []).filter(function (s) {
+      return s && s.episodes && Object.keys(s.episodes).length > 0;
+    });
 
     // If user is currently inside the dedicated downloaded series view, refresh it in place
     if (activeDlDetailShowId) {
@@ -2163,7 +2185,8 @@
   }
 
   if (detailDownloadBtn) {
-    detailDownloadBtn.addEventListener('click', function () {
+    detailDownloadBtn.addEventListener('click', async function () {
+      if (!activeDetailItem) return;
       var spec = getActiveEpisodeSpec();
       var existing = OPFS.getEpisodeRecord(activeDetailItem, spec.epKey, spec);
       if (existing && existing.status === 'completed' && existing.mode !== 'opfs-package') {
@@ -2180,14 +2203,31 @@
         showToast('Offline • Connect to internet to download');
         return;
       }
+      if (!spec.streamUrl && activeDetailItem.url && navigator.onLine !== false) {
+        showToast('Fetching downloadable streams…');
+        try {
+          var det = await Api.fetchItemDetails(activeDetailItem, currentSeason);
+          if (det && Array.isArray(det.downloads) && det.downloads.length > 0) {
+            activeDetailItem._seasonDownloads = activeDetailItem._seasonDownloads || {};
+            activeDetailItem._seasonDownloads[currentSeason] = det.downloads;
+            activeDetailItem._cachedDownloads = det.downloads;
+            renderDetailEpisodes(activeDetailItem, det.downloads);
+            spec = getActiveEpisodeSpec();
+          }
+        } catch (_) {}
+      }
       var rec = OPFS.queueEpisode(activeDetailItem, spec);
-      if (rec && rec.status === 'paused') {
+      if (!rec) {
+        showToast('No direct downloadable video stream found');
+        return;
+      }
+      if (rec.status === 'paused') {
         showToast('Paused • Resumable from ' + Math.round(rec.percent || 0) + '%');
       } else {
         showToast(
           activeDetailItem.mediaType === 'movie'
-            ? 'Downloading movie to OPFS'
-            : 'Downloading ' + spec.shortCode + ' to OPFS'
+            ? 'Downloading movie to Loona storage'
+            : 'Downloading ' + spec.shortCode
         );
       }
       updateDetailDownloadButton();
@@ -2195,14 +2235,27 @@
   }
 
   if (batchDownloadBtn) {
-    batchDownloadBtn.addEventListener('click', function () {
-      var specs = buildEpisodeSpecsForItem(
-        activeDetailItem,
-        getCachedSeasonDownloads(activeDetailItem, currentSeason)
-      );
+    batchDownloadBtn.addEventListener('click', async function () {
+      if (!activeDetailItem) return;
+      var cached = getCachedSeasonDownloads(activeDetailItem, currentSeason);
+      if ((!cached || cached.length === 0) && activeDetailItem.url && navigator.onLine !== false) {
+        showToast('Loading season episodes…');
+        try {
+          var det = await Api.fetchItemDetails(activeDetailItem, currentSeason);
+          if (det && Array.isArray(det.downloads)) {
+            activeDetailItem._seasonDownloads = activeDetailItem._seasonDownloads || {};
+            activeDetailItem._seasonDownloads[currentSeason] = det.downloads;
+            cached = det.downloads;
+            renderDetailEpisodes(activeDetailItem, det.downloads);
+          }
+        } catch (_) {}
+      }
+      var specs = buildEpisodeSpecsForItem(activeDetailItem, cached);
       var added = OPFS.queueBatch(activeDetailItem, specs);
       if (added > 0) {
-        showToast('Queued ' + added + ' episodes for batched OPFS download');
+        showToast('Queued ' + added + ' episodes for offline download');
+      } else if (specs.every(function (sp) { return !sp.streamUrl; })) {
+        showToast('No direct downloadable video streams available for this season');
       } else {
         showToast('All Season ' + currentSeason + ' episodes already queued or saved');
       }
@@ -2685,6 +2738,18 @@
     if (libValDownloads) libValDownloads.textContent = shows.length + (shows.length === 1 ? ' title' : ' titles');
     if (libValSaved) libValSaved.textContent = String(savedItems.length);
 
+    var libValFolder = document.getElementById('libValFolder');
+    var libFolderStatusSub = document.getElementById('libFolderStatusSub');
+    if (OPFS.getFolderConfig) {
+      var fCfg = OPFS.getFolderConfig();
+      if (libValFolder) libValFolder.textContent = fCfg.mode === 'saf' ? 'Device Folder' : 'App OPFS';
+      if (libFolderStatusSub) {
+        libFolderStatusSub.textContent = fCfg.mode === 'saf'
+          ? 'Active: ' + (fCfg.label || 'Device Loona Folder') + ' · User-placed videos have meta tags stripped automatically.'
+          : 'Active: Internal App OPFS (/Loona) · Survives restarts and streams locally over HTTP 206.';
+      }
+    }
+
     var pref = StreamFlix.MachConfig ? StreamFlix.MachConfig.getSavedIconPreference() : 'auto';
     if (libValIcon) libValIcon.textContent = pref === 'grime' ? 'Grime' : pref === 'default' ? 'Default' : 'Auto';
     document.querySelectorAll('.icon-theme-card').forEach(function (card) {
@@ -2946,12 +3011,41 @@
     // Apple Music Library collapsible panels
     var panelMap = {
       downloads: 'libPanelDownloads',
+      folder: 'libPanelFolder',
       saved: 'savedListBlock',
       viewer: 'libPanelViewer',
       icons: 'libPanelIcons',
       wifi: 'libPanelWifi',
       system: 'libPanelSystem',
     };
+
+    var btnChooseFolder = document.getElementById('btnChooseLoonaFolder');
+    var btnScanFolder = document.getElementById('btnScanLoonaFolder');
+    var btnUseOpfs = document.getElementById('btnUseOpfsFolder');
+    if (btnChooseFolder && OPFS.chooseLoonaFolder) {
+      btnChooseFolder.addEventListener('click', async function () {
+        var r = await OPFS.chooseLoonaFolder();
+        renderDownloadsPage();
+        renderLibraryExtras();
+        showToast(r && r.ok ? 'Loona folder linked & scanned' : ((r && r.error) || 'Folder selection canceled'));
+      });
+    }
+    if (btnScanFolder && OPFS.scanLoonaFolder) {
+      btnScanFolder.addEventListener('click', async function () {
+        var count = await OPFS.scanLoonaFolder();
+        renderDownloadsPage();
+        renderLibraryExtras();
+        showToast(count > 0 ? 'Added ' + count + ' video(s) from Loona folder' : 'No new videos found in Loona folder');
+      });
+    }
+    if (btnUseOpfs && OPFS.useOpfsFolder) {
+      btnUseOpfs.addEventListener('click', function () {
+        OPFS.useOpfsFolder();
+        renderDownloadsPage();
+        renderLibraryExtras();
+        showToast('Using internal App OPFS (/Loona)');
+      });
+    }
     document.querySelectorAll('[data-lib-panel]').forEach(function (row) {
       row.addEventListener('click', function () {
         var key = row.getAttribute('data-lib-panel');

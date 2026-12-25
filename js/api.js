@@ -14,7 +14,7 @@
   var TTL_SPOTLIGHT_MS = 45 * 60 * 1000;
   var TTL_SEARCH_MS = 20 * 60 * 1000;
   var TTL_DETAIL_MS = 60 * 60 * 1000;
-  var FETCH_TIMEOUT_MS = 7000;
+  var FETCH_TIMEOUT_MS = 16000;
 
   var feedCache = new Map();
   var searchCache = new Map();
@@ -167,7 +167,11 @@
     if (!Array.isArray(list)) return [];
     return list
       .filter(function (dl) {
-        return dl && (dl.url || dl.watch_url || dl.stream_url);
+        if (!dl) return false;
+        var u = String(dl.stream_url || dl.watch_url || dl.url || "").trim();
+        if (!u) return false;
+        if (/\.(?:rss|xml|html?)(?:[?#]|$)/i.test(u) || /\/feed\/?(?:[?#]|$)/i.test(u)) return false;
+        return true;
       })
       .map(function (dl) {
         var rawStream = dl.stream_url || dl.watch_url || dl.url;
@@ -507,13 +511,32 @@
     return bestDetail;
   }
 
-  async function fetchItemDetails(item, preferredSeason) {
+  async function fetchItemDetails(item, preferredSeason, onSeasonsReady) {
     if (!item || !item.url) return null;
-    if (item.mediaType === 'series' && !item.seasons) {
-      await discoverSeriesSeasons(item);
-    }
     var targetSeason = preferredSeason || item.seasonNumber || 1;
-    return fetchSeasonDownloads(item, targetSeason);
+    var needsSeasonSwitch = Boolean(
+      item.mediaType === 'series' &&
+      targetSeason !== (item.seasonNumber || 1) &&
+      !(item.seasonUrls && Array.isArray(item.seasonUrls[targetSeason]) && item.seasonUrls[targetSeason].length > 0)
+    );
+    var seasonsPromise = null;
+    if (item.mediaType === 'series' && !item.seasons) {
+      seasonsPromise = discoverSeriesSeasons(item).then(function (updated) {
+        if (typeof onSeasonsReady === 'function') {
+          try { onSeasonsReady(updated); } catch (_) {}
+        }
+        return updated;
+      }).catch(function () { return item; });
+    }
+    if (needsSeasonSwitch && seasonsPromise) {
+      await seasonsPromise;
+    }
+    var det = await fetchSeasonDownloads(item, targetSeason);
+    if ((!det || !det.downloads || det.downloads.length === 0) && seasonsPromise) {
+      await seasonsPromise;
+      det = await fetchSeasonDownloads(item, targetSeason);
+    }
+    return det;
   }
 
   async function probeDownloadSize(url) {

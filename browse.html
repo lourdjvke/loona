@@ -578,6 +578,14 @@
                   <span class="lib-menu-val" id="libValDownloads">0 titles</span>
                   <span class="lib-menu-chev">›</span>
                 </button>
+                <button type="button" class="lib-menu-row" data-lib-panel="folder" id="libRowFolder">
+                  <span class="lib-menu-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                  </span>
+                  <span class="lib-menu-label">Loona Folder</span>
+                  <span class="lib-menu-val" id="libValFolder">App OPFS</span>
+                  <span class="lib-menu-chev">›</span>
+                </button>
                 <button type="button" class="lib-menu-row" data-lib-panel="saved">
                   <span class="lib-menu-icon">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
@@ -674,6 +682,16 @@
               <div class="lib-panel saved-section-block" id="savedListBlock" hidden>
                 <div class="lib-panel-title">Saved to My List</div>
                 <div class="netflix-poster-grid" id="savedGrid"></div>
+              </div>
+
+              <div class="lib-panel" id="libPanelFolder" hidden>
+                <div class="lib-panel-title">Dedicated Loona Media Folder</div>
+                <p class="lib-panel-sub" id="libFolderStatusSub">Downloads save to internal App OPFS (/Loona). You can also grant a device Loona folder to import &amp; play your own videos with metadata tags cleaned automatically.</p>
+                <div class="lib-action-stack">
+                  <button type="button" class="lib-row-btn" id="btnChooseLoonaFolder">Choose Device Loona Folder</button>
+                  <button type="button" class="lib-row-btn" id="btnScanLoonaFolder">Scan Loona Folder for Videos</button>
+                  <button type="button" class="lib-row-btn" id="btnUseOpfsFolder">Use Internal App OPFS (/Loona)</button>
+                </div>
               </div>
 
               <div class="lib-panel" id="libPanelViewer" hidden>
